@@ -13,6 +13,24 @@ export interface LessonEntry extends Pick<Lesson, "id" | "title" | "question" | 
 
 export const lessons: LessonEntry[] = [
   {
+    id: "linear-regression",
+    title: "Linear regression",
+    question: "Căn hộ 70 m² thì giá khoảng bao nhiêu?",
+    domain: "Nhà đất",
+    steps: [
+      { id: "moi-can-mot-diem", shortTitle: "Mở đầu" },
+      { id: "doan-gia", shortTitle: "Vấn đề" },
+      { id: "do-sai-so", shortTitle: "Đo sai số" },
+      { id: "doan-huong", shortTitle: "Dự đoán" },
+      { id: "dich-duong", shortTitle: "Dịch đường" },
+      { id: "xoay-duong", shortTitle: "Xoay đường" },
+      { id: "tu-thu", shortTitle: "Tự thử" },
+      { id: "tra-nong", shortTitle: "Trà nóng" },
+      { id: "tom-tat", shortTitle: "Tóm tắt" },
+    ],
+    load: () => import("./linearRegression").then((module) => module.linearRegressionLesson),
+  },
+  {
     id: "k-means",
     title: "K-means",
     question: "Khách hàng của cửa hàng chia thành những nhóm nào?",

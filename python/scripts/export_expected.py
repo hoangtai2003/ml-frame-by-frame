@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 from algorithms.kmeans import run_kmeans
+from algorithms.linear_regression import Line, run_linear_regression
 
 SHARED = Path(__file__).resolve().parents[2] / "shared"
 
@@ -39,6 +40,24 @@ EDGE_CASES = [
         "initialCentroids": [[1, 0.1], [9, 0.1]],
         "standardize": True,
         "maxIterations": 50,
+    },
+]
+
+LINE_EDGE_CASES = [
+    {
+        "name": "Mọi điểm có cùng x (AT-41)",
+        "points": [[0.1, 1], [0.1, 2], [0.1, 6]],
+        "initialLine": {"slope": 2, "intercept": 0},
+    },
+    {
+        "name": "Hai điểm nên đường đi qua cả hai",
+        "points": [[1, 1], [3, 5]],
+        "initialLine": {"slope": -4, "intercept": 10},
+    },
+    {
+        "name": "Đường ban đầu đã tốt nhất",
+        "points": [[0, 1], [1, 3], [2, 5]],
+        "initialLine": {"slope": 2, "intercept": 1},
     },
 ]
 
@@ -89,6 +108,20 @@ def build_image() -> dict:
     return runs
 
 
+def run_line_json(data: dict) -> list[dict]:
+    frames = run_linear_regression(data["points"], Line(**data["initialLine"]))
+    return [f.to_json() for f in frames]
+
+
+def build_linear_regression() -> dict:
+    return {
+        "datasets": {
+            name: run_line_json(load(f"{name}.json")) for name in ("apartments", "hot-tea")
+        },
+        "edgeCases": [{**case, "frames": run_line_json(case)} for case in LINE_EDGE_CASES],
+    }
+
+
 def write(name: str, data: dict) -> None:
     path = SHARED / "expected" / name
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
@@ -99,3 +132,4 @@ def write(name: str, data: dict) -> None:
 if __name__ == "__main__":
     write("kmeans.json", build_customers())
     write("kmeans-image.json", build_image())
+    write("linear-regression.json", build_linear_regression())

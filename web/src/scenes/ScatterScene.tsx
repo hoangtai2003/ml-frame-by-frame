@@ -5,7 +5,7 @@
  * điểm nhìn gần hơn đúng là điểm máy tính ra gần hơn. Đơn vị gốc chỉ dùng để ghi số và
  * để gửi tâm mới cho thuật toán.
  */
-import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useMemo } from "react";
 import customers from "../../../shared/data/customers.json";
 import {
   fitScaling,
@@ -26,6 +26,8 @@ import {
   SceneStatus,
   type KMeansDataset,
 } from "./kmeansScene";
+import { Axes, FONT_SIZE, INK, LegendItem, mix, ticks } from "./plot";
+import { useSceneDrag, type Draggable } from "./useSceneDrag";
 import { useSceneSize } from "./useSceneSize";
 
 const DATASET: KMeansDataset = {
@@ -41,20 +43,8 @@ const MAX_PLOT_WIDTH = 540;
 const LEGEND_WIDTH = 190; // chú giải nằm cạnh hình khi đủ chỗ
 const MARGIN = { top: 10, right: 12, bottom: 48, left: 54 };
 const PADDING = 0.25; // khoảng trống quanh dữ liệu, theo độ lệch chuẩn
-const FONT_SIZE = 13;
 
-const DRAG_THRESHOLD = 4; // px; bấm mà không kéo thì giữ nguyên khung đang xem
 const ARROW_STEP = [1, 25]; // mỗi lần nhấn mũi tên: 1 lần mua hoặc 25 nghìn đồng
-const ARROWS: Record<string, [number, number]> = {
-  ArrowLeft: [-1, 0],
-  ArrowRight: [1, 0],
-  ArrowUp: [0, 1],
-  ArrowDown: [0, -1],
-};
-
-const INK = "#1f2430";
-const MUTED = "#5a6172";
-const GRID = "#e4e6ec";
 
 // Màu đã kiểm từng cặp, kể cả với người mù màu. Hình vẽ quanh gốc tọa độ, bán kính khoảng 1.
 export const GROUP_STYLES = [
@@ -68,18 +58,6 @@ export const GROUP_STYLES = [
 const UNASSIGNED_STYLE = { color: "#7d8494", path: GROUP_STYLES[0].path };
 
 // ----- Đổi tọa độ -----
-
-/** Các mốc tròn trong đoạn [low, high], dày nhất có thể mà không quá `max` mốc. */
-export function ticks(low: number, high: number, max: number): number[] {
-  for (let power = 10 ** Math.floor(Math.log10((high - low) / max)); ; power *= 10) {
-    for (const multiple of [1, 2, 2.5, 5]) {
-      const step = multiple * power;
-      const first = Math.ceil(low / step);
-      const count = Math.floor(high / step) - first + 1;
-      if (count <= max) return Array.from({ length: count }, (_, i) => (first + i) * step);
-    }
-  }
-}
 
 function createLayout(config: KMeansConfig, width: number, maxTicks: number) {
   const scaling = config.standardize ? fitScaling(DATASET.points) : identityScaling(2);
@@ -139,7 +117,6 @@ function createLayout(config: KMeansConfig, width: number, maxTicks: number) {
 // ----- Vẽ -----
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
-const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 function CustomerMark({ label, opacity }: { label: number; opacity: number }) {
   const { color, path } = label === UNASSIGNED ? UNASSIGNED_STYLE : GROUP_STYLES[label];
@@ -188,17 +165,6 @@ const AskedMark = () => (
   <circle data-mark="asked" r={12} fill="none" stroke={INK} strokeWidth={2} strokeDasharray="4 3" />
 );
 
-function LegendItem({ children, text }: { children: ReactNode; text: string }) {
-  return (
-    <li>
-      <svg width={36} height={34} viewBox="-18 -17 36 34" aria-hidden="true">
-        {children}
-      </svg>
-      {text}
-    </li>
-  );
-}
-
 const Scene: SceneModule<KMeansConfig, KMeansFrame>["Scene"] = ({
   config,
   from,
@@ -222,74 +188,32 @@ const Scene: SceneModule<KMeansConfig, KMeansFrame>["Scene"] = ({
   const { highlight, hideCentroids } = config;
   const hasUnassigned = [from, to].some((frame) => frame.labels.includes(UNASSIGNED));
 
-  // ----- Dời tâm (KM-11, KM-12). Tâm đang dời giữ ở đơn vị gốc, thả ra mới báo lên. -----
+  // ----- Dời tâm (KM-11, KM-12) -----
   const editable = Boolean(onConfigChange && config.controls?.dragCentroids);
-  const [draft, setDraft] = useState<number[][] | null>(null);
-  const draftNow = useRef<number[][] | null>(null); // bản mới nhất, vì sự kiện tới nhanh hơn lượt vẽ
-  const press = useRef<{ x: number; y: number; dragging: boolean } | null>(null);
-  const svg = useRef<SVGSVGElement>(null);
+  const { draft, handlersFor } = useSceneDrag(config, onEditStart, onConfigChange);
 
-  const updateDraft = (next: number[][] | null) => {
-    draftNow.current = next;
-    setDraft(next);
+  const draggable = (index: number): Draggable<KMeansConfig> => {
+    const place = (current: KMeansConfig, move: (centroid: number[]) => number[]) => ({
+      ...current,
+      initialCentroids: initialCentroidsOf(current, DATASET).map((c, i) =>
+        i === index ? move(c) : c,
+      ),
+    });
+    return {
+      toPointer: (current, px, py) => place(current, () => layout.fromPixels(px, py)),
+      byArrow: (current, ...arrow) =>
+        place(current, (c) => layout.inside(c.map((v, d) => v + arrow[d] * ARROW_STEP[d]))),
+    };
   };
-  const moveCentroid = (index: number, place: (current: number[]) => number[]) => {
-    if (!draftNow.current) onEditStart?.();
-    const current = draftNow.current ?? initialCentroidsOf(config, DATASET);
-    updateDraft(current.map((c, i) => (i === index ? place(c) : c)));
-  };
-  const commit = () => {
-    const next = draftNow.current;
-    if (!next) return;
-    updateDraft(null);
-    onConfigChange?.({ ...config, initialCentroids: next });
-  };
-
-  const handlersFor = (index: number) => ({
-    onPointerDown(event: PointerEvent<SVGGElement>) {
-      if (event.button !== 0) return;
-      event.currentTarget.setPointerCapture(event.pointerId);
-      press.current = { x: event.clientX, y: event.clientY, dragging: false };
-    },
-    onPointerMove(event: PointerEvent<SVGGElement>) {
-      const start = press.current;
-      if (!start || !svg.current) return;
-      const distance = Math.hypot(event.clientX - start.x, event.clientY - start.y);
-      if (!start.dragging && distance < DRAG_THRESHOLD) return;
-      start.dragging = true;
-      const box = svg.current.getBoundingClientRect();
-      const target = layout.fromPixels(event.clientX - box.left, event.clientY - box.top);
-      moveCentroid(index, () => target);
-    },
-    onPointerUp() {
-      if (press.current?.dragging) commit();
-      press.current = null;
-    },
-    onPointerCancel() {
-      if (press.current?.dragging) updateDraft(null);
-      press.current = null;
-    },
-    onKeyDown(event: KeyboardEvent<SVGGElement>) {
-      const arrow = ARROWS[event.key];
-      if (arrow) {
-        event.preventDefault();
-        moveCentroid(index, (c) => layout.inside(c.map((v, d) => v + arrow[d] * ARROW_STEP[d])));
-      } else if (event.key === "Enter") {
-        commit();
-      }
-    },
-    onBlur: commit,
-  });
 
   const centroidAt = (index: number): number[] =>
     draft
-      ? layout.toScaled(draft[index])
+      ? layout.toScaled(initialCentroidsOf(draft, DATASET)[index])
       : from.centroids[index].map((value, d) => mix(value, to.centroids[index][d], progress));
 
   return (
     <figure ref={ref} className={beside ? "scene scene-beside" : "scene"}>
       <svg
-        ref={svg}
         width={plotWidth}
         height={height}
         role={editable ? "group" : "img"}
@@ -298,39 +222,16 @@ const Scene: SceneModule<KMeansConfig, KMeansFrame>["Scene"] = ({
           (hideCentroids ? "" : `, cùng ${config.k} tâm cụm`)
         }
       >
-        <g fontSize={FONT_SIZE} fill={MUTED}>
-          {xTicks.map(({ value, position }) => (
-            <g key={value}>
-              <line x1={position} x2={position} y1={MARGIN.top} y2={bottom} stroke={GRID} />
-              <text data-tick="x" x={position} y={bottom + 18} textAnchor="middle">
-                {value}
-              </text>
-            </g>
-          ))}
-          {yTicks.map(({ value, position }) => (
-            <g key={value}>
-              <line x1={MARGIN.left} x2={right} y1={position} y2={position} stroke={GRID} />
-              <text
-                data-tick="y"
-                x={MARGIN.left - 8}
-                y={position}
-                textAnchor="end"
-                dominantBaseline="central"
-              >
-                {value}
-              </text>
-            </g>
-          ))}
-          <text x={(MARGIN.left + right) / 2} y={bottom + 40} textAnchor="middle">
-            {VISITS.label}
-          </text>
-          <text
-            transform={`translate(14 ${(MARGIN.top + bottom) / 2}) rotate(-90)`}
-            textAnchor="middle"
-          >
-            {`${SPEND.label} (${SPEND.unit})`}
-          </text>
-        </g>
+        <Axes
+          left={MARGIN.left}
+          right={right}
+          top={MARGIN.top}
+          bottom={bottom}
+          xTicks={xTicks}
+          yTicks={yTicks}
+          xLabel={VISITS.label}
+          yLabel={`${SPEND.label} (${SPEND.unit})`}
+        />
 
         {points.map((point, i) => {
           const before = from.labels[i];
@@ -364,13 +265,13 @@ const Scene: SceneModule<KMeansConfig, KMeansFrame>["Scene"] = ({
                 </g>
               );
             }
-            const [count, amount] = (draft ?? initialCentroidsOf(config, DATASET))[index];
+            const [count, amount] = initialCentroidsOf(draft ?? config, DATASET)[index];
             return (
               <g
                 key={index}
                 data-centroid={index + 1}
                 data-owns-keys=""
-                className="centroid-handle"
+                className="drag-handle"
                 tabIndex={0}
                 role="button"
                 aria-roledescription="tâm dời được"
@@ -379,9 +280,9 @@ const Scene: SceneModule<KMeansConfig, KMeansFrame>["Scene"] = ({
                   `${Math.round(amount)} ${SPEND.unit}. Dùng phím mũi tên để dời, Enter để tính lại`
                 }
                 {...place}
-                {...handlersFor(index)}
+                {...handlersFor(draggable(index))}
               >
-                <circle className="centroid-focus" r={22} />
+                <circle className="drag-focus" r={22} />
                 <CentroidMark index={index} />
               </g>
             );

@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import customers from "../../../shared/data/customers.json";
 import { fitScaling, type KMeansConfig } from "../algorithms/kmeans";
 import { reducedPixels, pixelScene } from "./PixelScene";
-import { GROUP_STYLES, scatterScene, ticks } from "./ScatterScene";
+import { ticks } from "./plot";
+import { GROUP_STYLES, scatterScene } from "./ScatterScene";
 
 const { Scene, parseConfig, buildFrames, metrics, roundOf } = scatterScene;
 const base: KMeansConfig = {

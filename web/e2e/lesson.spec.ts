@@ -1,59 +1,12 @@
 // Kiểm thử chấp nhận trên trình duyệt, theo phần 6 của SRS. AT-11 cần người thật nên không có ở đây.
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import {
+  button, centerOf, drag, expectFrame, expectStep, LESSONS, metric, next, openStep, picture,
+  stage, STEP_COUNT, tabTo, waitForLastFrame,
+} from "./helpers";
 
-const STEP_COUNT = 9;
-const stage = (page: Page) => page.locator(".stage");
-const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
-const next = (page: Page) => button(page, /^(Tiếp:|Bài sau:|Về danh sách bài)/);
 const centroid = (page: Page, number: number) => page.locator(`.scene [data-centroid="${number}"]`);
-const metric = (page: Page, id: string) => page.locator(`[data-metric="${id}"] dd`);
-
-async function openStep(page: Page, step: number | string) {
-  await page.goto(`#/k-means/${step}`);
-  await expect(stage(page)).toBeVisible();
-}
-
-const expectStep = (page: Page, step: number) =>
-  expect(page.locator(".step-position")).toContainText(`Bước ${step}/${STEP_COUNT}`);
-
-const expectFrame = (page: Page, frame: number) =>
-  expect(stage(page)).toHaveAttribute("data-frame", String(frame));
-
-/** Chờ hình đứng yên ở khung cuối của lần chạy. */
-async function waitForLastFrame(page: Page) {
-  await expect
-    .poll(() => stage(page).evaluate((e: HTMLElement) => e.dataset.frame === e.dataset.lastFrame))
-    .toBe(true);
-}
-
-/** Toàn bộ hình và ô chỉ số, để so hai lần xem có giống nhau không. */
-const picture = (page: Page) =>
-  page.evaluate(() =>
-    [".metrics", ".scene"].map((s) => document.querySelector(s)!.innerHTML).join("\n"),
-  );
-
-async function centerOf(locator: Locator) {
-  const box = (await locator.boundingBox())!;
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
-async function drag(page: Page, from: Locator, to: { x: number; y: number }) {
-  const start = await centerOf(from);
-  await page.mouse.move(start.x, start.y);
-  await page.mouse.down();
-  await page.mouse.move((start.x + to.x) / 2, (start.y + to.y) / 2, { steps: 4 });
-  await page.mouse.move(to.x, to.y, { steps: 4 });
-  await page.mouse.up();
-}
-
-async function tabTo(page: Page, target: Locator) {
-  for (let i = 0; i < 60; i++) {
-    if (await target.evaluate((e) => e === document.activeElement)) return;
-    await page.keyboard.press("Tab");
-  }
-  throw new Error("Không tới được phần tử bằng phím Tab");
-}
 
 test("AT-06: bước 4 luôn cho cùng trạng thái hình", async ({ page }) => {
   await openStep(page, 4);
@@ -118,7 +71,7 @@ test("AT-09: trình duyệt chặn lưu trữ, vẫn học hết bài", async ({
 
 test("AT-10: đi hết bài chỉ bằng bàn phím", async ({ page }) => {
   await page.goto("#/");
-  await tabTo(page, page.locator(".cards a"));
+  await tabTo(page, page.locator(".cards a", { hasText: "K-means" }));
   await page.keyboard.press("Enter");
   await expectStep(page, 1);
   await page.keyboard.press("ArrowRight");
@@ -166,7 +119,7 @@ test("AT-13: bỏ qua câu dự đoán vẫn xong bài, bước Tóm tắt nhắ
   await openStep(page, 1);
   for (let step = 2; step <= STEP_COUNT; step++) await next(page).click();
   await expectStep(page, STEP_COUNT);
-  await expect(page.locator(".done-count")).toHaveText("Đã xong 1/1");
+  await expect(page.locator(".done-count")).toHaveText("Đã xong 1/2");
   await page.getByRole("link", { name: "Quay lại câu hỏi" }).click();
   await expectStep(page, 3);
   await button(page, "Tâm 2").click();
@@ -177,7 +130,7 @@ test("AT-13: bỏ qua câu dự đoán vẫn xong bài, bước Tóm tắt nhắ
 
 test("AT-14: mở thẳng bước cuối thì chưa xong bài", async ({ page }) => {
   await openStep(page, STEP_COUNT);
-  await expect(page.locator(".done-count")).toHaveText("Đã xong 0/1");
+  await expect(page.locator(".done-count")).toHaveText("Đã xong 0/2");
 });
 
 test("AT-15: mở lại trang chủ thì được mời học tiếp đúng bước", async ({ page, context }) => {
@@ -271,6 +224,7 @@ test("KM-12: kéo tâm bằng ngón tay", async ({ browser, baseURL }) => {
   await openStep(page, 7);
   await button(page, "Vòng trước").click();
   const start = await centerOf(centroid(page, 1));
+  start.x += 12; // chạm vào hình của tâm, không trúng con số ở giữa
   const scrolled = await page.evaluate(() => window.scrollY);
   const touch = await context.newCDPSession(page);
   const send = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
@@ -328,11 +282,11 @@ test("AT-22: chỉ số, nút Tiếp và khối thay đổi đúng từng bướ
   await expect(page.locator(".changes")).toHaveCount(0);
 });
 
-for (const width of [360, 768, 1440]) {
-  test(`AT-23, AT-35: bố cục và cỡ chữ ở ${width} px`, async ({ page }) => {
+for (const [lesson, width] of LESSONS.flatMap((id) => [360, 768, 1440].map((w) => [id, w] as const))) {
+  test(`AT-23, AT-35, AT-48: bố cục và cỡ chữ của bài ${lesson} ở ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     for (let step = 1; step <= STEP_COUNT; step++) {
-      await openStep(page, step);
+      await openStep(page, step, lesson);
       await expectStep(page, step);
       const report = await page.evaluate(() => {
         const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
@@ -414,7 +368,7 @@ test("AT-25: Đặt lại đưa về như lúc mới mở bước", async ({ pag
   expect(await picture(page)).toBe(before);
 });
 
-test("AT-26: danh sách bài khi có bài thứ hai", async ({ page }) => {
+test("AT-26: danh sách bài khi có thêm bài mới", async ({ page }) => {
   // Thêm một bài giả vào module danh sách, chỉ trong kiểm thử này.
   await page.route("**/src/lessons/index.ts*", async (route) => {
     const response = await route.fetch();
@@ -434,14 +388,15 @@ test("AT-26: danh sách bài khi có bài thứ hai", async ({ page }) => {
     await route.fulfill({ response, body: (await response.text()) + fake });
   });
   await openStep(page, 1);
-  await expect(page.locator(".done-count")).toHaveText("Đã xong 0/2");
+  await expect(page.locator(".done-count")).toHaveText("Đã xong 0/3");
   for (let step = 2; step <= STEP_COUNT; step++) await next(page).click();
-  await expect(page.locator(".done-count")).toHaveText("Đã xong 1/2");
+  await expect(page.locator(".done-count")).toHaveText("Đã xong 1/3");
   await expect(next(page)).toHaveText("Bài sau: Bài giả");
   await next(page).click();
   const items = page.locator(".lesson-list li");
-  await expect(items.nth(0)).toContainText("✓ Đã xong");
-  await expect(items.nth(1)).not.toContainText("Đã xong");
+  await expect(items.nth(0)).not.toContainText("Đã xong");
+  await expect(items.nth(1)).toContainText("✓ Đã xong");
+  await expect(items.nth(2)).not.toContainText("Đã xong");
   await expect(page.locator('.lesson-list [aria-current="page"]')).toHaveText("Bài giả");
 });
 
@@ -464,23 +419,25 @@ test("AT-27: ba trạng thái bước khác nhau cả khi không có màu", asyn
   expect(shownNames).toEqual(["Vấn đề"]);
 });
 
-test("AT-28: mọi màu và hình trên cảnh có trong chú giải", async ({ page }) => {
-  for (let step = 1; step <= STEP_COUNT; step++) {
-    await openStep(page, step);
-    await expectStep(page, step);
-    if (step === 8) {
-      await expect(page.locator(".swatch")).toHaveCount(4);
-      continue;
+for (const lesson of LESSONS) {
+  test(`AT-28, AT-48: mọi màu và hình trên cảnh có trong chú giải (${lesson})`, async ({ page }) => {
+    for (let step = 1; step <= STEP_COUNT; step++) {
+      await openStep(page, step, lesson);
+      await expectStep(page, step);
+      if (lesson === "k-means" && step === 8) {
+        await expect(page.locator(".swatch")).toHaveCount(4);
+        continue;
+      }
+      const missing = await page.evaluate(() => {
+        const marks = (selector: string) =>
+          new Set([...document.querySelectorAll<SVGElement>(selector)].map((e) => e.dataset.mark));
+        const legend = marks(".legend [data-mark]");
+        return [...marks(".scene > svg [data-mark]")].filter((mark) => !legend.has(mark));
+      });
+      expect(missing).toEqual([]);
     }
-    const missing = await page.evaluate(() => {
-      const marks = (selector: string) =>
-        new Set([...document.querySelectorAll<SVGElement>(selector)].map((e) => e.dataset.mark));
-      const legend = marks(".legend [data-mark]");
-      return [...marks(".scene > svg [data-mark]")].filter((mark) => !legend.has(mark));
-    });
-    expect(missing).toEqual([]);
-  }
-});
+  });
+}
 
 test("AT-30: dừng giữa chừng rồi chạy tiếp, không bỏ khung nào", async ({ page }) => {
   await openStep(page, 5);
@@ -504,13 +461,16 @@ test("AT-30: dừng giữa chừng rồi chạy tiếp, không bỏ khung nào",
   expect(seen.slice(seen.lastIndexOf("2")).map(Number)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
 });
 
-test("AT-32: trang chủ chỉ có bài K-means, liên kết đúng", async ({ page }) => {
+test("AT-32: trang chủ có hai bài, liên kết đúng", async ({ page }) => {
   await page.goto("#/");
-  await expect(page.locator(".cards li")).toHaveCount(1);
-  await expect(page.locator(".cards li")).toContainText("Khách hàng của cửa hàng chia thành những nhóm nào?");
-  await expect(page.locator(".cards li")).toContainText("Bán lẻ");
-  await expect(page.locator(".cards li")).toContainText("9 bước");
-  await page.locator(".cards a").click();
+  const cards = page.locator(".cards li");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0)).toContainText("Căn hộ 70 m² thì giá khoảng bao nhiêu?");
+  await expect(cards.nth(0)).toContainText("Nhà đất");
+  await expect(cards.nth(1)).toContainText("Khách hàng của cửa hàng chia thành những nhóm nào?");
+  await expect(cards.nth(1)).toContainText("Bán lẻ");
+  await expect(cards.nth(1)).toContainText("9 bước");
+  await cards.nth(1).getByRole("link").click();
   const repository = "https://github.com/hoangtai2003/ml-frame-by-frame";
   await expect(page.getByRole("link", { name: "Mã nguồn" })).toHaveAttribute("href", repository);
   await expect(page.getByRole("link", { name: "Notebook" })).toHaveAttribute(
@@ -597,7 +557,9 @@ test("AT-37: có biểu tượng trang, không lỗi thiếu file", async ({ pag
   page.on("response", (response) => {
     if (response.status() >= 400) problems.push(`${response.status()} ${response.url()}`);
   });
-  for (let step = 1; step <= STEP_COUNT; step++) await openStep(page, step);
+  for (const lesson of LESSONS) {
+    for (let step = 1; step <= STEP_COUNT; step++) await openStep(page, step, lesson);
+  }
   const icon = await page.locator('link[rel="icon"]').getAttribute("href");
   expect((await page.request.get(icon!)).headers()["content-type"]).toContain("svg");
   expect(problems).toEqual([]);
@@ -633,8 +595,8 @@ test("NFR-11: không gửi yêu cầu ra ngoài", async ({ page }) => {
   expect(outside).toEqual([]);
 });
 
-for (const width of [360, 1440]) {
-  test(`NFR-06, NFR-08: không có lỗi tiếp cận ở ${width} px`, async ({ page }) => {
+for (const [lesson, width] of LESSONS.flatMap((id) => [360, 1440].map((w) => [id, w] as const))) {
+  test(`NFR-06, NFR-08: không có lỗi tiếp cận trong bài ${lesson} ở ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     const check = async (name: string) => {
@@ -646,9 +608,11 @@ for (const width of [360, 1440]) {
     await expect(page.locator(".cards")).toBeVisible();
     await check("trang chủ");
     for (let step = 1; step <= STEP_COUNT; step++) {
-      await openStep(page, step);
+      await openStep(page, step, lesson);
       await expectStep(page, step);
-      if (step === 3) await button(page, "Tâm 1").click();
+      // Trả lời sai để kiểm cả màu của lời giải thích.
+      const options = page.locator(".prediction button");
+      if (await options.count()) await options.nth(1).click();
       await check(`bước ${step}`);
     }
   });

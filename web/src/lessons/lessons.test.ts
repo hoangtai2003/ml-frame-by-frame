@@ -1,9 +1,13 @@
 // Kiểm nội dung bài: cấu hình hợp lệ, và các con số trong lời giảng đúng với thuật toán.
 import { describe, expect, it } from "vitest";
 import { resolveFrame } from "../engine/timeline";
+import apartments from "../../../shared/data/apartments.json";
+import hotTea from "../../../shared/data/hot-tea.json";
+import { valueAt, type LineConfig, type LineFrame } from "../algorithms/linearRegression";
 import { loadScenes } from "../scenes/registry";
 import { lessons } from "./index";
 import { kmeansLesson } from "./kmeans";
+import { LARGEST_APARTMENT, linearRegressionLesson } from "./linearRegression";
 
 describe.each(lessons)("bài $id", (entry) => {
   it("tóm tắt trong danh sách khớp nội dung bài", async () => {
@@ -82,5 +86,69 @@ describe("số liệu trong lời giảng K-means", async () => {
     expect(text("tom-tat")).toContain(
       `tổng là ${totalOf("tom-tat", -1)} thay vì ${totalOf("lap-lai", -1)}`,
     );
+  });
+});
+
+describe("số liệu trong lời giảng linear regression", async () => {
+  const { line } = await loadScenes(linearRegressionLesson);
+  const step = (id: string) => linearRegressionLesson.steps.find((s) => s.id === id)!;
+  const configOf = (id: string) => line.parseConfig(step(id).scene.config) as LineConfig;
+  const framesOf = (id: string) => line.buildFrames(configOf(id)) as LineFrame[];
+  const text = (id: string) => [...step(id).body, ...(step(id).changes ?? [])].join(" ");
+  const format = (value: number, digits = 0) =>
+    new Intl.NumberFormat("vi-VN", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(value);
+  const [start, shift, rotate] = framesOf("dich-duong");
+
+  it("hai căn 71 m² ở bước Vấn đề", () => {
+    const prices = apartments.points.filter(([area]) => area === 71).map(([, price]) => price);
+    const [low, high] = prices.sort((a, b) => a - b).map((price) => format(price));
+    expect(prices).toHaveLength(2);
+    expect(text("doan-gia")).toContain(`một căn ${low} triệu đồng, căn kia ${high} triệu đồng`);
+    expect(apartments.points.some(([area]) => area === 70)).toBe(false);
+  });
+
+  it("câu dự đoán có đáp án đúng", () => {
+    expect(shift.line.intercept).toBeGreaterThan(start.line.intercept);
+    expect(step("doan-huong").prediction!.correctId).toBe("len");
+    expect(start.residuals.every((residual) => residual > 0)).toBe(true); // "cả 30 căn nằm trên"
+    expect(start.residuals).toHaveLength(30);
+  });
+
+  it("tổng, độ dốc và giá ở từng bước", () => {
+    expect(text("do-sai-so")).toContain(`rất lớn: ${format(start.sse)}.`);
+    expect(text("dich-duong")).toContain(`từ ${format(start.sse)} xuống ${format(shift.sse)}`);
+    expect(text("dich-duong")).toContain(`độ dốc vẫn là ${format(shift.line.slope, 1)}`);
+    expect(text("xoay-duong")).toContain(`còn ${format(rotate.sse)}`);
+    expect(text("xoay-duong")).toContain(
+      `từ ${format(start.line.slope, 1)} lên ${format(rotate.line.slope, 1)}`,
+    );
+    expect(text("xoay-duong")).toContain(`khoảng ${format(valueAt(rotate.line, 70))} triệu đồng`);
+    // "căn nhỏ bị đoán cao, căn lớn bị đoán thấp" sau khi dịch
+    const average = (keep: (area: number) => boolean) => {
+      const chosen = shift.residuals.filter((_, i) => keep(apartments.points[i][0]));
+      return chosen.reduce((a, b) => a + b) / chosen.length;
+    };
+    expect(average((area) => area < 60)).toBeLessThan(0);
+    expect(average((area) => area > 85)).toBeGreaterThan(0);
+  });
+
+  it("căn kéo được là căn rộng nhất, kéo xuống 1.000 triệu thì độ dốc giảm ít nhất 15%", () => {
+    const areas = apartments.points.map(([area]) => area);
+    expect(areas[LARGEST_APARTMENT]).toBe(Math.max(...areas));
+    const movedPoint = { index: LARGEST_APARTMENT, y: 1000 };
+    const pulled = line.buildFrames({ ...configOf("tu-thu"), movedPoint }) as LineFrame[];
+    expect(pulled[2].line.slope).toBeLessThanOrEqual(0.85 * rotate.line.slope);
+  });
+
+  it("trà nóng: độ dốc âm và số cốc vô lý ở 45 °C", () => {
+    const { line: tea } = framesOf("tom-tat")[2];
+    expect(text("tra-nong")).toContain(`Độ dốc ${format(tea.slope, 1)} `);
+    expect(text("tra-nong")).toContain(`khoảng ${format(-tea.slope, 1)} cốc`);
+    expect(text("tom-tat")).toContain(`45 °C thì nó đoán ${format(valueAt(tea, 45))} cốc`);
+    const days = hotTea.points.map(([temperature]) => temperature);
+    expect(text("tom-tat")).toContain(`từ ${Math.min(...days)} đến ${Math.max(...days)} °C`);
   });
 });

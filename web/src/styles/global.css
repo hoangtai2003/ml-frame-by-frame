@@ -373,27 +373,22 @@ a {
   font-weight: 600;
 }
 
-.centroid-handle {
+.drag-handle {
   cursor: grab;
   outline: none;
 }
 
-/* Ngón tay kéo tâm, không cuộn trang. Phải đặt trên từng hình, vì đặt trên <g> không có tác dụng. */
-.centroid-handle > * {
-  touch-action: none;
-}
-
-.centroid-handle:active {
+.drag-handle:active {
   cursor: grabbing;
 }
 
-.centroid-focus {
+.drag-focus {
   fill: transparent;
   stroke: transparent;
   stroke-width: 3;
 }
 
-.centroid-handle:focus-visible .centroid-focus {
+.drag-handle:focus-visible .drag-focus {
   stroke: var(--link);
 }
 
@@ -593,7 +588,8 @@ a {
   gap: var(--space-2);
 }
 
-.prediction [aria-pressed="true"] {
+.prediction [aria-pressed="true"],
+.try-strip [aria-pressed="true"] {
   border: 2px solid var(--accent);
   background: var(--accent-soft);
 }

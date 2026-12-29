@@ -7,6 +7,7 @@ export type AnySceneModule = SceneModule<any, any>;
 const loaders: Record<string, () => Promise<AnySceneModule>> = {
   scatter: () => import("./ScatterScene").then((module) => module.scatterScene),
   pixel: () => import("./PixelScene").then((module) => module.pixelScene),
+  line: () => import("./LineScene").then((module) => module.lineScene),
 };
 
 export async function loadScenes(lesson: Lesson): Promise<Record<string, AnySceneModule>> {
