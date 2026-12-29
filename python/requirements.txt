@@ -1,0 +1,6 @@
+# kmeans.py chỉ dùng thư viện chuẩn. Các gói dưới đây dành cho kiểm thử và notebook.
+numpy==2.6.0
+scikit-learn==1.10.0
+pytest==9.2.0
+matplotlib==3.11.2
+jupyterlab==4.7.0
