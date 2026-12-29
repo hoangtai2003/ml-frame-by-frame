@@ -2,8 +2,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import apartments from "../../shared/data/apartments.json" with { type: "json" };
 import {
-  button, clippedTexts, expectFrame, expectStep, measure, next, openStep, picture, ruler,
-  stablePicture, stage, textProblems, waitForLastFrame,
+  button, clippedTexts, expectFrame, expectStep, flightSamples, floorError, hiddenCorners,
+  manualClock, measure, next, openStep, picture, ruler, stablePicture, stage, textProblems,
+  waitForLastFrame,
 } from "./helpers";
 
 /** Ba căn theo hợp đồng, ghi tay để không lấy lại cấu hình trong mã nguồn. */
@@ -15,49 +16,7 @@ const HOMES = {
 const NAMES = Object.keys(HOMES) as (keyof typeof HOMES)[];
 const open = (page: Page, step = 1) => openStep(page, step, "linear-regression");
 
-/** Diện tích sàn của từng căn, tính bằng px² từ các đỉnh của đa giác trên màn hình. */
-const floorAreas = (page: Page) =>
-  page.locator(".scene").evaluate((scene) =>
-    Object.fromEntries(
-      [...scene.querySelectorAll<SVGPolygonElement>("[data-floor]")].map((floor) => {
-        const matrix = floor.getScreenCTM()!;
-        const corners = [...floor.points].map((corner) => corner.matrixTransform(matrix));
-        const twice = corners.reduce((sum, { x, y }, i) => {
-          const following = corners[(i + 1) % corners.length];
-          return sum + x * following.y - following.x * y;
-        }, 0);
-        return [floor.closest<SVGElement>("[data-home]")!.dataset.home!, Math.abs(twice) / 2];
-      }),
-    ),
-  );
-
-/** Độ lệch lớn nhất của số px² trên mỗi m² giữa ba căn, so với mức trung bình. */
-async function floorError(page: Page) {
-  const areas = await floorAreas(page);
-  expect(Object.keys(areas).sort()).toEqual(NAMES);
-  const perMeter = NAMES.map((name) => areas[name] / HOMES[name].point[0]);
-  const mean = perMeter.reduce((sum, value) => sum + value, 0) / perMeter.length;
-  return Math.max(...perMeter.map((value) => Math.abs(value / mean - 1)));
-}
-
-/** Các góc sàn bị căn khác hoặc bảng giá che mất. */
-const hiddenCorners = (page: Page) =>
-  page.locator(".scene").evaluate((scene) =>
-    [...scene.querySelectorAll<SVGPolygonElement>("[data-floor]")].flatMap((floor) => {
-      const matrix = floor.getScreenCTM()!;
-      const corners = [...floor.points].map((corner) => corner.matrixTransform(matrix));
-      const middle = {
-        x: corners.reduce((sum, { x }) => sum + x, 0) / corners.length,
-        y: corners.reduce((sum, { y }) => sum + y, 0) / corners.length,
-      };
-      const home = floor.closest<SVGElement>("[data-home]")!;
-      return corners.flatMap(({ x, y }, i) => {
-        // Lùi vào trong một chút để không trúng nét viền.
-        const top = document.elementFromPoint(x + (middle.x - x) * 0.05, y + (middle.y - y) * 0.05);
-        return top?.closest("[data-home]") === home ? [] : [`${home.dataset.home} góc ${i}`];
-      });
-    }),
-  );
+const SIZES = Object.fromEntries(NAMES.map((name) => [name, HOMES[name].point[0]]));
 
 for (const [width, height] of [[1024, 768], [1280, 720], [1440, 900], [1920, 1080]]) {
   test(`AT-51: ba căn hộ hóa thành điểm rồi đủ 30 điểm, ở ${width}x${height}`, async ({ page }) => {
@@ -77,7 +36,7 @@ for (const [width, height] of [[1024, 768], [1280, 720], [1440, 900], [1920, 108
     }
 
     // Diện tích sàn tỉ lệ với số m², và sàn nhìn thấy trọn.
-    expect(await floorError(page)).toBeLessThanOrEqual(0.02);
+    expect(await floorError(page, SIZES)).toBeLessThanOrEqual(0.02);
     expect(await hiddenCorners(page)).toEqual([]);
 
     // Vị trí đúng theo mốc số trên trục, cho ba căn và cho cả 30 điểm.
@@ -141,7 +100,7 @@ test("AT-51: phép kiểm bắt được sàn sai tỉ lệ và sàn bị che", 
   const placed = (await home.getAttribute("transform"))!;
   // Diện tích lớn hơn 4% thì phải vượt mức cho phép.
   await home.evaluate((e, transform) => e.setAttribute("transform", `${transform} scale(1.02)`), placed);
-  expect(await floorError(page)).toBeGreaterThan(0.02);
+  expect(await floorError(page, SIZES)).toBeGreaterThan(0.02);
   await home.evaluate((e, transform) => e.setAttribute("transform", `translate(60 -40) ${transform}`), placed);
   expect(await hiddenCorners(page)).not.toEqual([]);
 });
@@ -177,63 +136,11 @@ test("LR-20: dừng khi từng căn đang bay rồi chạy tiếp, cuối cùng 
 
 for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]]) {
   test(`LR-20: đường bay từ căn hộ tới điểm, không che chữ, ở ${width}x${height}`, async ({ page }) => {
-    // Tự điều khiển đồng hồ, để máy nhanh hay chậm đều xét đúng những nhịp như nhau.
-    await page.addInitScript(() => {
-      let now = 0;
-      let waiting: FrameRequestCallback[] = [];
-      performance.now = () => now;
-      window.requestAnimationFrame = (callback) => waiting.push(callback);
-      window.cancelAnimationFrame = () => (waiting = []);
-      Object.assign(window, {
-        tick: () => {
-          now += 20;
-          const due = waiting;
-          waiting = [];
-          due.forEach((callback) => callback(now));
-        },
-      });
-    });
+    await manualClock(page);
     await page.setViewportSize({ width, height });
     await open(page);
     await page.evaluate(() => document.fonts.ready);
-    const samples = await page.evaluate(async () => {
-      const list = [];
-      const box = (e: Element) => e.getBoundingClientRect();
-      for (let i = 0; i < 150; i++) {
-        (window as unknown as { tick(): void }).tick();
-        await new Promise((resolve) => setTimeout(resolve, 5)); // chờ React vẽ
-        const copy = document.querySelector<SVGElement>("[data-flying]");
-        if (!copy) continue;
-        const at = box(copy);
-        const [x, y] = [(at.left + at.right) / 2, (at.top + at.bottom) / 2];
-        const home = box(document.querySelector(`[data-home="${copy.dataset.flying}"]`)!);
-        const chart = box(document.querySelector("[data-chart-width]")!);
-        // Đa giác đầu tiên của bản sao là đường viền ngoài. Hộp bao thì rộng hơn hẳn vì hình có dáng thoi.
-        const outline = copy.querySelector("polygon");
-        const covers = (px: number, py: number) =>
-          outline!.isPointInFill(new DOMPoint(px, py).matrixTransform(outline!.getScreenCTM()!.inverse()));
-        list.push({
-          name: copy.dataset.flying!,
-          x,
-          y,
-          atHome: x > home.left && x < home.right && y > home.top && y < home.bottom,
-          inChart: x > chart.left && y > chart.top,
-          apartment: copy.querySelector("polygon") !== null && !copy.querySelector("[data-mark]"),
-          crossed: [...document.querySelectorAll(".scene > svg text")]
-            .filter((text) => {
-              const b = box(text);
-              if (!outline || at.left > b.right || b.left > at.right || at.top > b.bottom || b.top > at.bottom) return false;
-              // Xét từng chấm cách nhau 2 px trong vùng có nét chữ, bỏ khoảng trống của dòng ở trên và dưới.
-              for (let px = b.left; px <= b.right; px += 2) {
-                for (let py = b.top + 3; py <= b.bottom - 2; py += 2) if (covers(px, py)) return true;
-              }
-              return false;
-            })
-            .map((text) => text.textContent),
-        });
-      }
-      return list;
-    });
+    const samples = await flightSamples(page);
     await waitForLastFrame(page);
     const { points } = await measure(page.locator(".scene"));
     for (const name of NAMES) {
@@ -257,7 +164,7 @@ test("LR-19: cùng phạm vi trục và cùng 30 căn với bước 2", async ({
   const read = async (step: number) => {
     await open(page, step);
     await expectStep(page, step);
-    if (step === 1) await waitForLastFrame(page); // bước 2 đứng yên ở khung 0
+    await waitForLastFrame(page); // bước 2 cũng có chuyển động, theo LR-22
     const { ticks, points } = await measure(page.locator(".scene"));
     const [x, y] = [ruler(ticks.x), ruler(ticks.y)];
     const area = (px: number) => ticks.x[0].value + (px - x.at(ticks.x[0].value)) / x.perUnit;
@@ -313,6 +220,8 @@ test("PLAY-05: sang bước 2 khi căn hộ đang bay thì không sót chuyển 
   page.on("pageerror", (error) => errors.push(error));
   await open(page, 2);
   await expectStep(page, 2);
+  await expect(page.locator('[data-home="asked"]')).toHaveCount(1);
+  await waitForLastFrame(page);
   const wanted = await stablePicture(page);
   await open(page);
   await expect(page.locator("[data-home]")).toHaveCount(3);
@@ -331,8 +240,14 @@ test("PLAY-05: sang bước 2 khi căn hộ đang bay thì không sót chuyển 
   await button(page, "Phát lại").click();
   await expectStep(page, 2);
   expect(await page.evaluate(() => (window as unknown as { left?: boolean }).left)).toBe(true);
-  await expect(page.locator("[data-flying], [data-home], [data-label]")).toHaveCount(0);
-  await page.waitForTimeout(800);
+  // Bước 2 có ba căn của riêng nó (LR-21), nên chỉ xét những gì của bước 1.
+  await expect(page.locator('[data-home="asked"]')).toHaveCount(1);
+  for (const name of NAMES) {
+    for (const kind of ["flying", "home", "label", "point"]) {
+      await expect(page.locator(`[data-${kind}="${name}"]`)).toHaveCount(0);
+    }
+  }
+  await waitForLastFrame(page);
   expect(await stablePicture(page)).toBe(wanted);
   await button(page, "Lùi").click();
   await expectStep(page, 1);

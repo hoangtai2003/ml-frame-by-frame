@@ -33,6 +33,7 @@ import {
   SHOP_BOX,
 } from "./illustration";
 import {
+  arrival,
   buildLandingFrames,
   checkNamed,
   createFlight,
@@ -248,10 +249,7 @@ const Scene: SceneModule<ShopConfig, LandingFrame>["Scene"] = ({ config, from, t
           <FlyingCopy
             key={name}
             name={name}
-            order={order}
-            from={from}
-            to={to}
-            t={t}
+            progress={arrival({ from, to, t }, order)}
             flight={stage.flights[order]}
             scale={[personScale, stage.flyingScale]}
             center={[0, PERSON_HEIGHT / 2]}

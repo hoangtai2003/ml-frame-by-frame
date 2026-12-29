@@ -13,6 +13,7 @@ import {
   createLayout,
   DATASETS,
   datasetOf,
+  Guide,
   initialLineOf,
   LineAxes,
   lineMetrics,
@@ -114,9 +115,6 @@ const Square = (box: { x: number; y: number; width: number; height: number }) =>
     stroke={COLORS.residual}
     strokeOpacity={0.6}
   />
-);
-const Guide = ({ d }: { d: string }) => (
-  <path data-mark="asked" d={d} fill="none" stroke={COLORS.asked} strokeWidth={2} strokeDasharray="3 4" />
 );
 
 // ----- Cảnh -----

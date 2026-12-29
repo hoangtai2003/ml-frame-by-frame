@@ -116,7 +116,7 @@ export function letterSpots(
 type Moment = { from: LandingFrame; to: LandingFrame; t: number };
 
 /** 0: vật thứ `order` chưa rời chỗ, 1: đã thành điểm. */
-const arrival = ({ from, to, t }: Moment, order: number) =>
+export const arrival = ({ from, to, t }: Moment, order: number) =>
   mix(from.landed > order ? 1 : 0, to.landed > order ? 1 : 0, t);
 
 /** Vòng quanh điểm và chữ cái bên cạnh, có vạch nối khi chỗ trống gần nhất cách điểm một đoạn. */
@@ -147,43 +147,50 @@ export function NamedMark({ name, offset: [dx, dy] }: { name: string; offset: Sp
   );
 }
 
-/** Bản sao của vật đang bay. Nơi dùng vẽ nó trước mọi chữ của đồ thị, nên không bao giờ che chữ. */
+/**
+ * Bản sao của vật đang bay. Nơi dùng vẽ nó trước mọi chữ của đồ thị, nên không bao giờ che chữ.
+ * Có `mark` thì vật hóa thành điểm khi đáp. Không có thì vật giữ nguyên hình và ở lại chỗ đáp.
+ */
 export function FlyingCopy({
   name,
-  order,
+  progress,
   flight,
   scale,
   center,
   shrunkAt = 0.3,
   draw,
   mark,
-  ...moment
-}: Moment & {
+}: {
   name: string;
-  order: number;
+  progress: number; // 0: chưa rời chỗ, 1: đã đáp
   flight: Flight;
   scale: [start: number, small: number]; // lúc còn ở chỗ cũ và lúc bay trên đồ thị
   center: Spot; // dời hình để tâm của nó nằm ở gốc tọa độ
   shrunkAt?: number; // thu nhỏ xong khi đã đi được phần này của đường
   draw: (scale: number) => ReactNode;
-  mark: (opacity: number) => ReactNode;
+  mark?: (opacity: number) => ReactNode;
 }) {
-  const progress = arrival(moment, order);
-  if (progress === 0 || progress === 1) return null;
+  const landed = progress === 1;
+  if (progress === 0 || (landed && mark)) return null;
   const u = smooth(progress);
   // Giữ hình của vật tới sát chỗ đáp; chỉ hóa thành điểm ở đoạn cuối, tính bằng px.
   const left = (1 - u) * flight.length;
-  const asDot = clamp01((18 - left) / 12);
+  const asDot = mark ? clamp01((18 - left) / 12) : 0;
   const size =
-    mix(scale[0], scale[1], smooth(clamp01(u / shrunkAt))) * mix(0.35, 1, clamp01(left / 30));
+    mix(scale[0], scale[1], smooth(clamp01(u / shrunkAt))) *
+    (mark ? mix(0.35, 1, clamp01(left / 30)) : 1);
   return (
-    <g data-flying={name} transform={place(flight.at(u))}>
+    <g
+      data-flying={landed ? undefined : name}
+      data-landed={landed ? name : undefined}
+      transform={place(flight.at(u))}
+    >
       {asDot < 1 && (
         <g transform={`scale(${size}) translate(${center[0]} ${center[1]})`} opacity={1 - asDot}>
           {draw(size)}
         </g>
       )}
-      {asDot > 0 && mark(asDot)}
+      {asDot > 0 && mark?.(asDot)}
     </g>
   );
 }

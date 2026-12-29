@@ -16,8 +16,17 @@ const SLAB = 0.4;
 const SHAPE = 1.3; // dài gấp mấy lần rộng, như nhau ở mọi căn
 const FINE = 1.3; // nét viền của đồ đạc, mảnh hơn nét viền của tường
 
-/** Cách bày đồ. Mỗi kiểu có tường màu riêng để dễ nhận ra. */
-export type Plan = "studio" | "two-room" | "family";
+/**
+ * Cách bày đồ. Mỗi kiểu có tường màu riêng để dễ nhận ra. Các kiểu "two-room-…" cùng cách chia phòng
+ * với "two-room", dùng khi nhiều căn rộng gần bằng nhau đứng cạnh nhau.
+ */
+export type Plan =
+  | "studio"
+  | "two-room"
+  | "two-room-mint"
+  | "two-room-blue"
+  | "two-room-lilac"
+  | "family";
 export const planFor = (area: number): Plan =>
   area < 45 ? "studio" : area < 85 ? "two-room" : "family";
 
@@ -367,6 +376,50 @@ interface Look {
   furniture: (size: Size) => ReactNode;
 }
 
+/** Phòng ngủ riêng, phòng tắm; bên ngoài là bếp, sofa và bàn ăn. */
+const twoRoom = (
+  colors: { wall: string; bed: string; bedRug: string; kitchen: string; sofa: string; sofaRug: string; seats: string },
+  variant: "round-table" | "long-table" = "round-table",
+): Look => ({
+  wall: colors.wall,
+  zones: ({ wide, deep }) => (
+    <>
+      <Flat x={[wide - 3.6, wide]} y={[0, 1.4]} fill={PAVED} outline={0.8} />
+      <Flat x={[0, 2.7]} y={[deep - 2.35, deep]} fill={TILE} outline={0.8} />
+    </>
+  ),
+  furniture: ({ wide, deep }) => (
+    <>
+      <Window y={[1.35, 2.65]} z={[1.1, 1.8]} />
+      <Wardrobe x={2.1} />
+      <Rug x={[1.5, 3]} y={[1, 3.1]} fill={colors.bedRug} />
+      <Nightstand y={0.45} />
+      <Bed y={1.15} color={colors.bed} />
+      <Partition x={[3.6, 3.75]} y={[0, 3.15]} />
+      <Partition x={[0, 2.7]} y={[deep - 2.5, deep - 2.35]} />
+      <Bath y={deep - 2.15} />
+      <Basin x={1.75} y={deep - 0.75} />
+      <Partition x={[2.7, 2.85]} y={[deep - 2.5, deep - 0.95]} />
+      {variant === "round-table" ? <Window x={[4.2, 5.2]} /> : <Bookshelf x={4.2} />}
+      <Kitchen x={[wide - 3.55, wide - 0.05]} color={colors.kitchen} />
+      <Rug x={[4.4, 6.3]} y={[1.2, 3.4]} fill={colors.sofaRug} />
+      <Sofa x={3.85} y={[1.15, 3.2]} color={colors.sofa} />
+      <CoffeeTable x={5.35} y={1.75} />
+      {variant === "round-table" ? (
+        <>
+          <RoundTable x={wide - 2.2} y={deep - 2.1} stool={colors.seats} />
+          <Plant x={4.7} y={deep - 0.6} size={1.1} />
+        </>
+      ) : (
+        <>
+          <DiningTable x={[4.9, 6.9]} y={[deep - 2, deep - 1.1]} chair={colors.seats} />
+          <Plant x={wide - 0.6} y={deep - 0.6} size={1.25} />
+        </>
+      )}
+    </>
+  ),
+});
+
 const LOOKS: Record<Plan, Look> = {
   // Một phòng: giường, bếp, bàn tròn.
   studio: {
@@ -385,37 +438,25 @@ const LOOKS: Record<Plan, Look> = {
       </>
     ),
   },
-  // Phòng ngủ riêng, phòng tắm; bên ngoài là bếp, sofa và bàn ăn.
-  "two-room": {
-    wall: "#f2cdb8",
-    zones: ({ wide, deep }) => (
-      <>
-        <Flat x={[wide - 3.6, wide]} y={[0, 1.4]} fill={PAVED} outline={0.8} />
-        <Flat x={[0, 2.7]} y={[deep - 2.35, deep]} fill={TILE} outline={0.8} />
-      </>
-    ),
-    furniture: ({ wide, deep }) => (
-      <>
-        <Window y={[1.35, 2.65]} z={[1.1, 1.8]} />
-        <Wardrobe x={2.1} />
-        <Rug x={[1.5, 3]} y={[1, 3.1]} fill="#f2c14e" />
-        <Nightstand y={0.45} />
-        <Bed y={1.15} color="#d9573f" />
-        <Partition x={[3.6, 3.75]} y={[0, 3.15]} />
-        <Partition x={[0, 2.7]} y={[deep - 2.5, deep - 2.35]} />
-        <Bath y={deep - 2.15} />
-        <Basin x={1.75} y={deep - 0.75} />
-        <Partition x={[2.7, 2.85]} y={[deep - 2.5, deep - 0.95]} />
-        <Window x={[4.2, 5.2]} />
-        <Kitchen x={[wide - 3.55, wide - 0.05]} color="#8fae7c" />
-        <Rug x={[4.4, 6.3]} y={[1.2, 3.4]} fill="#c79ab5" />
-        <Sofa x={3.85} y={[1.15, 3.2]} color="#4a7f8c" />
-        <CoffeeTable x={5.35} y={1.75} />
-        <RoundTable x={wide - 2.2} y={deep - 2.1} stool="#e9a3a0" />
-        <Plant x={4.7} y={deep - 0.6} size={1.1} />
-      </>
-    ),
-  },
+  "two-room": twoRoom({
+    wall: "#f2cdb8", bed: "#d9573f", bedRug: "#f2c14e", kitchen: "#8fae7c",
+    sofa: "#4a7f8c", sofaRug: "#c79ab5", seats: "#e9a3a0",
+  }),
+  "two-room-mint": twoRoom({
+    wall: "#c9e2cf", bed: "#f2c14e", bedRug: "#e9a3a0", kitchen: "#e0a24a",
+    sofa: "#d9573f", sofaRug: "#f0d9a0", seats: "#f2c14e",
+  }),
+  "two-room-blue": twoRoom({
+    wall: "#c6dae6", bed: "#d98f6b", bedRug: "#f0d9a0", kitchen: "#e9a3a0",
+    sofa: "#c98a2b", sofaRug: "#a9c6cf", seats: "#d9573f",
+  }),
+  "two-room-lilac": twoRoom(
+    {
+      wall: "#e0cfe6", bed: "#4a7f8c", bedRug: "#c79ab5", kitchen: "#f2c14e",
+      sofa: "#8fae7c", sofaRug: "#e2b04a", seats: "#7b5ea7",
+    },
+    "long-table",
+  ),
   // Hai phòng ngủ, phòng tắm; phòng khách rộng, bàn ăn bốn chỗ, giá sách, nhiều cây.
   family: {
     wall: "#f1dfa6",
@@ -459,11 +500,31 @@ const LOOKS: Record<Plan, Look> = {
 /** Bóng đổ của căn hộ xuống nền. */
 export function ApartmentShade({ area }: { area: number }) {
   const { wide, deep } = floorSize(area);
-  const corners = flat([-0.5, wide + 1], [-0.5, deep + 1], -SLAB);
+  return <polygon points={groundPatch([-0.5, wide + 1], [-0.5, deep + 1])} fill="#e2d5c1" />;
+}
+
+export const LOT_MARGIN = 1.6; // m, từ mép sàn tới mép lô đất
+/** Lô đất tô nhạt, viền nét đứt màu `color`, để căn hộ trên đó nổi lên giữa các căn khác. */
+export function Lot({ area, color }: { area: number; color: string }) {
+  const { wide, deep } = floorSize(area);
+  const edge = (length: number): Range => [-LOT_MARGIN, length + LOT_MARGIN];
   return (
-    <polygon points={corners.map((corner) => project(...corner).join()).join(" ")} fill="#e2d5c1" />
+    <>
+      <polygon
+        points={groundPatch(edge(wide), edge(deep))}
+        fill={tone(color, 0.78)}
+        stroke={color}
+        strokeWidth={3}
+        strokeDasharray="7 6"
+        strokeLinejoin="round"
+      />
+      <polygon points={groundPatch([-0.5, wide + 1], [-0.5, deep + 1])} fill={tone(color, 0.6)} />
+    </>
   );
 }
+
+const groundPatch = (x: Range, y: Range) =>
+  flat(x, y, -SLAB).map((corner) => project(...corner).join()).join(" ");
 
 /**
  * Căn hộ nhìn từ trên xuống, bỏ nóc và hai bức tường phía trước. `outline` là nét viền của tường,
@@ -549,29 +610,35 @@ function Walls({ wide, deep, fill, outline }: Size & { fill: string; outline: nu
 export interface BoardStyle {
   fontSize: number;
   tight?: boolean; // bớt lề, cho hình hẹp
+  /** Bảng của căn cần chú ý nhất: đầu bảng và chữ ở giữa mang màu này, chữ ở giữa cỡ `amountSize`. */
+  accent?: { color: string; amountSize: number; minWidth: number };
 }
 export type BoardLines = [title: string, amount: string, unit: string];
 
 /** Kích thước bảng giá, gồm cả hai chân cắm xuống đất. */
-export function boardSize([title, amount, unit]: BoardLines, { fontSize, tight }: BoardStyle) {
-  const amountSize = fontSize + (tight ? 1 : 3);
+export function boardSize([title, amount, unit]: BoardLines, { fontSize, tight, accent }: BoardStyle) {
+  const amountSize = accent?.amountSize ?? fontSize + (tight ? 1 : 3);
   const second = amount.length * amountSize * 0.6 + (unit ? (unit.length + 1) * fontSize * 0.6 : 0);
   const head = fontSize + (tight ? 7 : 9);
-  const board = head + amountSize + (tight ? 10 : 13);
+  const baseline = head + amountSize + 1; // chân chữ của số tiền
+  // Khung chữ xuống dưới chân chữ 0,3 lần cỡ chữ, nên chữ to cần lề dưới rộng hơn.
+  const board = baseline + Math.max(tight ? 9 : 12, Math.ceil(amountSize * 0.3 + 5));
+  const width = Math.ceil(Math.max(title.length * fontSize * 0.6, second)) + (tight ? 11 : 20);
   return {
-    width: Math.ceil(Math.max(title.length * fontSize * 0.6, second)) + (tight ? 11 : 20),
+    width: Math.max(width, accent?.minWidth ?? 0),
     head,
     board,
     height: board + (tight ? 8 : 12),
     amountSize,
+    baseline,
   };
 }
 
 /** Bảng giá cắm trên hai chân, gốc tọa độ ở giữa cạnh trên. Bảng chưa có giá thì ghi "?". */
 export function PriceBoard({ lines, style }: { lines: BoardLines; style: BoardStyle }) {
-  const { width, head, board, height, amountSize } = boardSize(lines, style);
+  const { width, head, board, height, amountSize, baseline } = boardSize(lines, style);
   const [title, amount, unit] = lines;
-  const { fontSize } = style;
+  const { fontSize, accent } = style;
   const radius = 7;
   const [left, right] = [-width / 2 + 1.1, width / 2 - 1.1];
   return (
@@ -590,16 +657,16 @@ export function PriceBoard({ lines, style }: { lines: BoardLines; style: BoardSt
       <rect x={left} y={1.1} width={right - left} height={board - 5.2} rx={radius} fill={SURFACE} />
       <path
         d={`M${left} ${head}V${1.1 + radius}a${radius} ${radius} 0 0 1 ${radius} ${-radius}H${right - radius}a${radius} ${radius} 0 0 1 ${radius} ${radius}V${head}Z`}
-        fill="#f2c14e"
+        fill={accent?.color ?? "#f2c14e"}
         {...OUTLINE}
         strokeWidth={1.6}
       />
       <rect x={left} y={1.1} width={right - left} height={board - 5.2} rx={radius} fill="none" {...OUTLINE} />
-      <text y={head - fontSize * 0.42} fontWeight={700} fill={INK}>
+      <text y={head - fontSize * 0.42} fontWeight={700} fill={accent ? SURFACE : INK}>
         {title}
       </text>
-      <text y={head + amountSize + 1} fill={MUTED}>
-        <tspan fontSize={amountSize} fontWeight={800} fill={INK}>
+      <text y={baseline} fill={MUTED}>
+        <tspan fontSize={amountSize} fontWeight={800} fill={accent?.color ?? INK}>
           {amount}
         </tspan>
         {unit && ` ${unit}`}

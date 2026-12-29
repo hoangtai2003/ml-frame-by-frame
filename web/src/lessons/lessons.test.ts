@@ -198,10 +198,10 @@ describe("số liệu trong lời giảng linear regression", async () => {
     const opening = text("moi-can-mot-diem");
     expect(opening).toContain(`có ${points.length} căn hộ đã bán`);
     expect(opening).toContain(
-      `Căn A rộng ${a[0]} m², giá ${format(a[1])} triệu đồng, nên điểm A nằm bên trái và dưới thấp`,
+      `Căn A rộng ${a[0]}\u00a0m², giá ${format(a[1])} triệu đồng, nên điểm A nằm bên trái và dưới thấp`,
     );
     expect(opening).toContain(
-      `Căn C rộng ${c[0]} m², giá ${format(c[1])} triệu đồng, nên điểm C nằm bên phải và trên cao`,
+      `Căn C rộng ${c[0]}\u00a0m², giá ${format(c[1])} triệu đồng, nên điểm C nằm bên phải và trên cao`,
     );
     expect(opening).toContain("do dự án tự tạo, không phải giá thật");
     // "bên trái và dưới thấp", "bên phải và trên cao": so với giữa khoảng dữ liệu của mỗi trục
@@ -225,22 +225,56 @@ describe("số liệu trong lời giảng linear regression", async () => {
     expect(cheaper).toBeGreaterThan(0);
   });
 
-  it("bước Vấn đề chỉ còn đồ thị, vẫn là 30 căn của bước Mở đầu", () => {
-    const { type, config } = step("doan-gia").scene;
+  it("bước Vấn đề: không căn nào rộng 70 m², D và E là hai căn gần nhất mà giá khác nhau", () => {
+    const { points } = apartments;
+    const { scene } = step("doan-gia");
+    expect(scene).toMatchObject({ type: "asked-home", from: 0, to: "last" });
+    const { dataset, area, neighbors } = scene.config as {
+      dataset: string;
+      area: number;
+      neighbors: { index: number; name: string }[];
+    };
+    expect(area).toBe(70);
+    expect(points.some(([other]) => other === area)).toBe(false);
+    expect(neighbors.map(({ index, name }) => [name, ...points[index]])).toEqual([
+      ["D", 71, 3550],
+      ["E", 71, 4050],
+    ]);
+
+    // "Hai căn gần giống nhất": mọi căn khác đều lệch diện tích nhiều hơn hẳn.
+    const gap = (index: number) => Math.abs(points[index][0] - area);
+    const named = neighbors.map(({ index }) => index);
+    const others = points.map((_, index) => index).filter((index) => !named.includes(index));
+    expect(others).toHaveLength(points.length - 2);
+    expect(Math.min(...others.map(gap))).toBeGreaterThan(Math.max(...named.map(gap)));
+
+    const [d, e] = named.map((index) => points[index]);
+    const problem = text("doan-gia");
+    expect(problem).toContain(`bán căn ${area}\u00a0m². Trong ${points.length} căn đã bán, không căn nào`);
+    expect(problem).toContain(
+      `Hai căn gần giống nhất cùng ${d[0]}\u00a0m²: D\u00a0giá ${format(d[1])} triệu đồng, E\u00a0giá ${format(e[1])} triệu đồng`,
+    );
+    expect(problem).toContain(`đi giữa cả ${points.length} căn`);
+
+    // "Đồ thị vẫn là 30 căn ở bước trước"
     const opening = step("moi-can-mot-diem").scene.config as { dataset: string };
-    expect(type).toBe("line");
-    expect(config).toMatchObject({ dataset: opening.dataset, hideLine: true, predictAt: 70 });
-    const [{ residuals }] = framesOf("doan-gia");
-    expect(residuals).toHaveLength(apartments.points.length);
-    expect(text("doan-gia")).toContain(`vẫn là ${residuals.length} căn ở bước trước`);
+    expect(dataset).toBe(opening.dataset);
+    expect(problem).toContain(`Đồ thị vẫn là ${points.length} căn ở bước trước`);
+    expect(problem).toContain(`vạch nét đứt ở ${area}\u00a0m²`);
   });
 
-  it("hai căn 71 m² ở bước Vấn đề", () => {
-    const prices = apartments.points.filter(([area]) => area === 71).map(([, price]) => price);
-    const [low, high] = prices.sort((a, b) => a - b).map((price) => format(price));
-    expect(prices).toHaveLength(2);
-    expect(text("doan-gia")).toContain(`một căn ${low} triệu đồng, căn kia ${high} triệu đồng`);
-    expect(apartments.points.some(([area]) => area === 70)).toBe(false);
+  it("bước Đo sai số chỉ còn đồ thị, có đường thẳng và sai số của đủ 30 căn", () => {
+    const { type, config } = step("do-sai-so").scene;
+    expect(type).toBe("line");
+    expect(config).toMatchObject({ dataset: "apartments", showSquares: true });
+    expect(config).not.toHaveProperty("hideLine");
+    expect(framesOf("do-sai-so")[0].residuals).toHaveLength(apartments.points.length);
+  });
+
+  it("ba bước đầu: số và m² không bị ngắt sang hai dòng", () => {
+    for (const { id } of linearRegressionLesson.steps.slice(0, 3)) {
+      expect(text(id)).not.toMatch(/\d m²/);
+    }
   });
 
   it("câu dự đoán có đáp án đúng", () => {

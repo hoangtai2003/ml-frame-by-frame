@@ -1,5 +1,5 @@
 /**
- * Đồ thị dùng chung của các cảnh `line` và `homes`: dữ liệu, khung, phạm vi trục, điểm và ô chỉ số.
+ * Đồ thị dùng chung của các cảnh `line`, `homes` và `asked-home`: dữ liệu, khung, phạm vi trục, điểm và ô chỉ số.
  * Mọi số trên hình dùng đơn vị gốc.
  */
 import apartments from "../../../shared/data/apartments.json";
@@ -188,6 +188,11 @@ export function PointTitle({ config, point: [x, y] }: { config: LineConfig; poin
   const [xAttribute, yAttribute] = datasetOf(config).attributes;
   return <title>{`${withUnit(x, xAttribute.unit)}, ${withUnit(y, yAttribute.unit)}`}</title>;
 }
+
+/** Vạch nét đứt ở chỗ cần đoán. */
+export const Guide = ({ d }: { d: string }) => (
+  <path data-mark="asked" d={d} fill="none" stroke={COLORS.asked} strokeWidth={2} strokeDasharray="3 4" />
+);
 
 export const PointMark = ({ opacity }: { opacity?: number }) => (
   <circle

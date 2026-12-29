@@ -30,7 +30,7 @@ export const linearRegressionLesson: Lesson = {
       title: "Mỗi căn hộ là một điểm",
       body: [
         "Ta có 30 căn hộ đã bán. Với mỗi căn, ta biết hai điều: diện tích và giá.",
-        "Trên đồ thị, mỗi căn là một điểm. Căn A rộng 36 m², giá 2.100 triệu đồng, nên điểm A nằm bên trái và dưới thấp. Căn C rộng 107 m², giá 5.150 triệu đồng, nên điểm C nằm bên phải và trên cao.",
+        "Trên đồ thị, mỗi căn là một điểm. Căn A rộng 36\u00a0m², giá 2.100 triệu đồng, nên điểm A nằm bên trái và dưới thấp. Căn C rộng 107\u00a0m², giá 5.150 triệu đồng, nên điểm C nằm bên phải và trên cao.",
         "Nhìn chung, căn rộng hơn thì đắt hơn, nhưng không phải lúc nào cũng vậy. Dữ liệu này do dự án tự tạo, không phải giá thật.",
       ],
       scene: {
@@ -53,19 +53,26 @@ export const linearRegressionLesson: Lesson = {
       shortTitle: "Vấn đề",
       title: "Căn 70 m² chưa có trong dữ liệu",
       body: [
-        "Bạn muốn bán một căn 70 m². Trong 30 căn đã bán, không căn nào rộng đúng như vậy.",
-        "Nhìn sang căn gần giống nhất cũng chưa đủ. Có hai căn cùng rộng 71 m², một căn 3.550 triệu đồng, căn kia 4.050 triệu đồng. Nên theo căn nào?",
-        "Thay vì dựa vào một hai căn, ta tìm một đường thẳng đi giữa cả 30 căn, rồi đọc giá trên đường đó. Cách này gọi là linear regression.",
+        "Bạn muốn bán căn 70\u00a0m². Trong 30 căn đã bán, không căn nào rộng đúng vậy. Ta biết chỗ của nó trên trục ngang, chưa biết điểm cao tới đâu.",
+        "Hai căn gần giống nhất cùng 71\u00a0m²: D\u00a0giá 3.550 triệu đồng, E\u00a0giá 4.050 triệu đồng. Nên theo căn nào?",
+        "Thay vì theo một hai căn, ta tìm đường thẳng đi giữa cả 30 căn rồi đọc giá trên đó. Cách này gọi là linear regression.",
       ],
       changes: [
-        "Hình chỉ còn đồ thị, vẫn là 30 căn ở bước trước.",
-        "Vạch nét đứt đánh dấu chỗ 70 m² cần đoán giá.",
+        "Hình có căn 70\u00a0m² chưa có giá, cạnh hai căn đã bán D và E.",
+        "Đồ thị vẫn là 30 căn ở bước trước, thêm vạch nét đứt ở 70\u00a0m² với dấu hỏi.",
       ],
       scene: {
-        type: "line",
-        config: { ...apartments, hideLine: true, predictAt: ASKED_AREA },
+        type: "asked-home",
+        config: {
+          dataset: "apartments",
+          area: ASKED_AREA,
+          neighbors: [
+            { index: 3, name: "D" },
+            { index: 14, name: "E" },
+          ],
+        },
         from: 0,
-        to: 0,
+        to: "last",
       },
     },
     {
@@ -80,7 +87,7 @@ export const linearRegressionLesson: Lesson = {
         "Đường tốt nhất là đường có tổng này nhỏ nhất.",
       ],
       changes: [
-        "Có thêm một đường thẳng, kèm sai số của từng căn.",
+        "Hình chỉ còn đồ thị, phóng to, có thêm một đường thẳng và sai số của từng căn.",
         "Tổng bình phương sai số đang rất lớn: 91.106.900.",
       ],
       scene: { type: "line", config: { ...apartments, showSquares: true }, from: 0, to: 0 },

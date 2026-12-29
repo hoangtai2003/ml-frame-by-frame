@@ -133,6 +133,110 @@ export const clippedTexts = (page: Page) =>
       .map((text) => text.textContent),
   );
 
+/** Diện tích sàn của từng căn, tính bằng px² từ các đỉnh của đa giác trên màn hình. */
+export const floorAreas = (page: Page) =>
+  page.locator(".scene").evaluate((scene) =>
+    Object.fromEntries(
+      [...scene.querySelectorAll<SVGPolygonElement>("[data-floor]")].map((floor) => {
+        const matrix = floor.getScreenCTM()!;
+        const corners = [...floor.points].map((corner) => corner.matrixTransform(matrix));
+        const twice = corners.reduce((sum, { x, y }, i) => {
+          const following = corners[(i + 1) % corners.length];
+          return sum + x * following.y - following.x * y;
+        }, 0);
+        return [floor.closest<SVGElement>("[data-home]")!.dataset.home!, Math.abs(twice) / 2];
+      }),
+    ),
+  );
+
+/** Độ lệch lớn nhất của số px² trên mỗi m² giữa các căn, so với mức trung bình. `sizes`: số m² của từng căn. */
+export async function floorError(page: Page, sizes: Record<string, number>) {
+  const areas = await floorAreas(page);
+  expect(Object.keys(areas).sort()).toEqual(Object.keys(sizes).sort());
+  const perMeter = Object.entries(sizes).map(([name, size]) => areas[name] / size);
+  const mean = perMeter.reduce((sum, value) => sum + value, 0) / perMeter.length;
+  return Math.max(...perMeter.map((value) => Math.abs(value / mean - 1)));
+}
+
+/** Các góc sàn bị căn khác hoặc bảng giá che mất. */
+export const hiddenCorners = (page: Page) =>
+  page.locator(".scene").evaluate((scene) =>
+    [...scene.querySelectorAll<SVGPolygonElement>("[data-floor]")].flatMap((floor) => {
+      const matrix = floor.getScreenCTM()!;
+      const corners = [...floor.points].map((corner) => corner.matrixTransform(matrix));
+      const middle = {
+        x: corners.reduce((sum, { x }) => sum + x, 0) / corners.length,
+        y: corners.reduce((sum, { y }) => sum + y, 0) / corners.length,
+      };
+      const home = floor.closest<SVGElement>("[data-home]")!;
+      return corners.flatMap(({ x, y }, i) => {
+        // Lùi vào trong một chút để không trúng nét viền.
+        const top = document.elementFromPoint(x + (middle.x - x) * 0.05, y + (middle.y - y) * 0.05);
+        return top?.closest("[data-home]") === home ? [] : [`${home.dataset.home} góc ${i}`];
+      });
+    }),
+  );
+
+/** Tự điều khiển đồng hồ của trang, để máy nhanh hay chậm đều xét đúng những nhịp 20 ms như nhau. */
+export async function manualClock(page: Page) {
+  await page.addInitScript(() => {
+    let now = 0;
+    let waiting: FrameRequestCallback[] = [];
+    performance.now = () => now;
+    window.requestAnimationFrame = (callback) => waiting.push(callback);
+    window.cancelAnimationFrame = () => (waiting = []);
+    Object.assign(window, {
+      tick: () => {
+        now += 20;
+        const due = waiting;
+        waiting = [];
+        due.forEach((callback) => callback(now));
+      },
+    });
+  });
+}
+
+/** Chạy đồng hồ của `manualClock` và ghi lại bản sao đang bay ở từng nhịp, kèm các chữ nó đi qua. */
+export const flightSamples = (page: Page) =>
+  page.evaluate(async () => {
+    const list = [];
+    const box = (e: Element) => e.getBoundingClientRect();
+    for (let i = 0; i < 150; i++) {
+      (window as unknown as { tick(): void }).tick();
+      await new Promise((resolve) => setTimeout(resolve, 5)); // chờ React vẽ
+      const copy = document.querySelector<SVGElement>("[data-flying]");
+      if (!copy) continue;
+      const at = box(copy);
+      const [x, y] = [(at.left + at.right) / 2, (at.top + at.bottom) / 2];
+      const home = box(document.querySelector(`[data-home="${copy.dataset.flying}"]`)!);
+      const chart = box(document.querySelector("[data-chart-width]")!);
+      // Đa giác đầu tiên của bản sao là đường viền ngoài. Hộp bao thì rộng hơn hẳn vì hình có dáng thoi.
+      const outline = copy.querySelector("polygon");
+      const covers = (px: number, py: number) =>
+        outline!.isPointInFill(new DOMPoint(px, py).matrixTransform(outline!.getScreenCTM()!.inverse()));
+      list.push({
+        name: copy.dataset.flying!,
+        x,
+        y,
+        atHome: x > home.left && x < home.right && y > home.top && y < home.bottom,
+        inChart: x > chart.left && y > chart.top,
+        apartment: copy.querySelector("polygon") !== null && !copy.querySelector("[data-mark]"),
+        crossed: [...document.querySelectorAll(".scene > svg text")]
+          .filter((text) => {
+            const b = box(text);
+            if (!outline || at.left > b.right || b.left > at.right || at.top > b.bottom || b.top > at.bottom) return false;
+            // Xét từng chấm cách nhau 2 px trong vùng có nét chữ, bỏ khoảng trống của dòng ở trên và dưới.
+            for (let px = b.left; px <= b.right; px += 2) {
+              for (let py = b.top + 3; py <= b.bottom - 2; py += 2) if (covers(px, py)) return true;
+            }
+            return false;
+          })
+          .map((text) => text.textContent),
+      });
+    }
+    return list;
+  });
+
 export async function centerOf(locator: Locator) {
   const box = (await locator.boundingBox())!;
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
