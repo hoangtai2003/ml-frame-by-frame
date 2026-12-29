@@ -3,9 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import customers from "../../../shared/data/customers.json";
 import { fitScaling, type KMeansConfig } from "../algorithms/kmeans";
+import { GROUP_STYLES } from "./customerPlot";
 import { reducedPixels, pixelScene } from "./PixelScene";
 import { ticks } from "./plot";
-import { GROUP_STYLES, scatterScene } from "./ScatterScene";
+import { scatterScene } from "./ScatterScene";
 
 const { Scene, parseConfig, buildFrames, metrics, roundOf } = scatterScene;
 const base: KMeansConfig = {

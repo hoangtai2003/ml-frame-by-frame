@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { resolveFrame } from "../engine/timeline";
 import apartments from "../../../shared/data/apartments.json";
+import customers from "../../../shared/data/customers.json";
 import hotTea from "../../../shared/data/hot-tea.json";
 import { valueAt, type LineConfig, type LineFrame } from "../algorithms/linearRegression";
 import { loadScenes } from "../scenes/registry";
@@ -63,6 +64,87 @@ describe("số liệu trong lời giảng K-means", async () => {
   };
   const sizes = (labels: number[]) => [0, 1, 2].map((c) => labels.filter((l) => l === c).length);
   const text = (id: string) => [...step(id).body, ...(step(id).changes ?? [])].join(" ");
+
+  it("ba khách ở bước Mở đầu đúng với dữ liệu", () => {
+    const { points } = customers;
+    const { people } = step("moi-khach-mot-diem").scene.config as {
+      people: { index: number; name: string }[];
+    };
+    expect(people.map(({ index, name }) => [name, ...points[index]])).toEqual([
+      ["A", 4, 720],
+      ["B", 18, 205],
+      ["C", 31, 65],
+    ]);
+    const [a, , c] = people.map(({ index }) => points[index]);
+    const opening = text("moi-khach-mot-diem");
+    expect(opening).toContain(`có ${points.length} khách`);
+    expect(opening).toContain(`Khách A chỉ mua ${a[0]} lần nhưng mỗi lần chi tới ${a[1]} nghìn đồng`);
+    expect(opening).toContain(`Khách C ngược lại: mua ${c[0]} lần, mỗi lần chỉ ${c[1]} nghìn đồng`);
+    // "bên trái và trên cao", "bên phải và dưới thấp": so với giữa khoảng dữ liệu của mỗi trục
+    const [middleVisits, middleSpend] = [0, 1].map((axis) => {
+      const values = points.map((point) => point[axis]);
+      return (Math.min(...values) + Math.max(...values)) / 2;
+    });
+    expect(a[0]).toBeLessThan(middleVisits);
+    expect(a[1]).toBeGreaterThan(middleSpend);
+    expect(c[0]).toBeGreaterThan(middleVisits);
+    expect(c[1]).toBeLessThan(middleSpend);
+  });
+
+  it("bước Vấn đề: hai cách khoanh giống nhau ở phía trên, khác nhau ở phía dưới", () => {
+    const { points } = customers;
+    const { scene } = step("chia-bang-mat");
+    expect(scene).toMatchObject({ type: "owner", from: 0, to: "last" });
+    const { dataset, ways } = scene.config as {
+      dataset: string;
+      ways: {
+        name: string;
+        loops: { center: number[]; radius: number[]; tilt: number }[];
+      }[];
+    };
+    const opening = step("moi-khach-mot-diem").scene.config as { dataset: string };
+    expect(dataset).toBe(opening.dataset);
+
+    // Khách trong từng vòng, tính thẳng từ bầu dục và dữ liệu, không dùng hàm của cảnh.
+    const std = [0, 1].map((axis) => {
+      const values = points.map((point) => point[axis]);
+      const mean = values.reduce((sum, value) => sum + value) / values.length;
+      return Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length);
+    });
+    const inLoop = ({ center, radius, tilt }: (typeof ways)[0]["loops"][0]) =>
+      points.filter((point) => {
+        const [dx, dy] = [0, 1].map((axis) => (point[axis] - center[axis]) / std[axis]);
+        const turn = (tilt * Math.PI) / 180;
+        const along = (dx * Math.cos(turn) - dy * Math.sin(turn)) / (radius[0] / std[0]);
+        const across = (dx * Math.sin(turn) + dy * Math.cos(turn)) / (radius[1] / std[1]);
+        return along ** 2 + across ** 2 < 1;
+      });
+    const [first, second] = ways.map(({ loops }) => loops.map(inLoop));
+
+    const upper = points.filter(([, spend]) => spend >= 380);
+    const lower = points.filter(([, spend]) => spend < 380);
+    const lowerLeft = lower.filter(([visits]) => visits <= 22);
+    const lowerRight = lower.filter(([visits]) => visits >= 25);
+    expect(first).toEqual([upper, lower]); // "cách 1 gộp làm một nhóm"
+    expect(second).toEqual([upper, lowerLeft, lowerRight]); // "cách 2 tách làm hai"
+    expect(first.map((group) => group.length)).toEqual([26, 34]);
+    expect(second.map((group) => group.length)).toEqual([26, 18, 16]);
+    expect(ways[0].loops[0]).toEqual(ways[1].loops[0]); // "phía trên, hai cách giống nhau"
+    expect(ways.map(({ name }) => name)).toEqual(["Cách 1: hai nhóm", "Cách 2: ba nhóm"]);
+    expect(text("chia-bang-mat")).toContain(`Vẫn là ${points.length} khách`);
+  });
+
+  it("bước Dự đoán trở lại một đồ thị, đủ 60 khách và ba tâm cụm", () => {
+    const { type, config } = step("doan-nhom").scene;
+    const [start] = framesOf("doan-nhom");
+    expect(type).toBe("scatter");
+    expect(config).toMatchObject({ dataset: "customers", k: 3 });
+    expect(config).not.toHaveProperty("hideCentroids");
+    expect(start.centroids).toHaveLength(3);
+    expect(start.labels).toHaveLength(customers.points.length);
+    expect(text("doan-nhom")).toContain(`vẫn là ${start.labels.length} khách`);
+    expect(text("doan-nhom")).toContain(`từ 1 đến ${start.centroids.length}`);
+  });
 
   it("câu dự đoán có đáp án đúng", () => {
     const { prediction, scene } = step("doan-nhom");

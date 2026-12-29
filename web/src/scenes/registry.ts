@@ -7,6 +7,8 @@ export type AnySceneModule = SceneModule<any, any>;
 const loaders: Record<string, () => Promise<AnySceneModule>> = {
   scatter: () => import("./ScatterScene").then((module) => module.scatterScene),
   pixel: () => import("./PixelScene").then((module) => module.pixelScene),
+  shop: () => import("./ShopScene").then((module) => module.shopScene),
+  owner: () => import("./OwnerScene").then((module) => module.ownerScene),
   line: () => import("./LineScene").then((module) => module.lineScene),
 };
 

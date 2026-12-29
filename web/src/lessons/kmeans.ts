@@ -8,8 +8,27 @@ const customers: KMeansConfig = {
   initialCentroids: "dataset",
   standardize: true,
 };
-const pointsOnly: KMeansConfig = { ...customers, hideCentroids: true };
 const askedCustomer: KMeansConfig = { ...customers, highlight: 19 };
+
+/** Hai cách khoanh tay ở bước Vấn đề. Đám phía trên được khoanh như nhau trong cả hai cách. */
+const upperLoop = { center: [6.8, 645], radius: [8.2, 340], tilt: -6 };
+const handDrawn = {
+  dataset: "customers",
+  ways: [
+    {
+      name: "Cách 1: hai nhóm",
+      loops: [upperLoop, { center: [24.5, 165], radius: [17.6, 147], tilt: 10 }],
+    },
+    {
+      name: "Cách 2: ba nhóm",
+      loops: [
+        upperLoop,
+        { center: [15.9, 195], radius: [8.7, 162], tilt: 8 },
+        { center: [32.7, 111], radius: [9.4, 114], tilt: -6 },
+      ],
+    },
+  ],
+};
 
 /** Tâm ban đầu đặt không khéo: hai tâm cùng nằm trong nhóm mua ít mà chi nhiều. */
 export const poorStart = [
@@ -40,10 +59,22 @@ export const kmeansLesson: Lesson = {
       title: "Mỗi khách là một điểm",
       body: [
         "Một cửa hàng có 60 khách. Với mỗi khách, cửa hàng biết hai điều: số lần mua trong 12 tháng và số tiền trung bình mỗi lần.",
-        "Điểm càng ở bên phải thì khách ghé càng nhiều. Điểm càng ở trên cao thì mỗi lần khách chi càng nhiều tiền.",
+        "Trên đồ thị, mỗi khách là một điểm. Khách A chỉ mua 4 lần nhưng mỗi lần chi tới 720 nghìn đồng, nên điểm A nằm bên trái và trên cao. Khách C ngược lại: mua 31 lần, mỗi lần chỉ 65 nghìn đồng, nên điểm C nằm bên phải và dưới thấp.",
         "Dữ liệu này do dự án tự tạo, không phải khách thật.",
       ],
-      scene: { type: "scatter", config: pointsOnly, from: 0, to: 0 },
+      scene: {
+        type: "shop",
+        config: {
+          dataset: "customers",
+          people: [
+            { index: 34, name: "A" },
+            { index: 21, name: "B" },
+            { index: 6, name: "C" },
+          ],
+        },
+        from: 0,
+        to: "last",
+      },
     },
     {
       id: "chia-bang-mat",
@@ -51,11 +82,15 @@ export const kmeansLesson: Lesson = {
       shortTitle: "Vấn đề",
       title: "Chia bằng mắt thì mỗi người một kiểu",
       body: [
-        "Cửa hàng muốn chia khách thành vài nhóm để chăm sóc cho hợp. Nếu tự khoanh bằng tay, bạn sẽ khoanh thế nào?",
-        "Đám khách ở phía trên tách ra khá rõ. Còn phía dưới thì có người gộp làm một nhóm, có người tách làm hai.",
-        "Ta cần một quy tắc rõ ràng để máy làm được và ai làm lại cũng theo đúng từng bước. K-means là một quy tắc như vậy.",
+        "Chủ cửa hàng phân vân giữa hai cách chia nhóm khách để chăm sóc cho hợp.",
+        "Phía trên, hai cách giống nhau. Phía dưới, cách 1 gộp làm một nhóm, cách 2 tách làm hai.",
+        "Nhìn bằng mắt, cách nào cũng có lý. Cần một quy tắc rõ ràng để máy làm được, ai làm lại cũng theo đúng từng bước. K-means là quy tắc như vậy, còn số nhóm do ta chọn.",
       ],
-      scene: { type: "scatter", config: pointsOnly, from: 0, to: 0 },
+      changes: [
+        "Vẫn là 60 khách ở bước trước, giờ vẽ trên cả hai đồ thị.",
+        "Mỗi đồ thị được khoanh tay theo một cách.",
+      ],
+      scene: { type: "owner", config: handDrawn, from: 0, to: "last" },
     },
     {
       id: "doan-nhom",
@@ -66,7 +101,10 @@ export const kmeansLesson: Lesson = {
         "Ta chọn trước số nhóm, gọi là K. Ở đây K\u00a0=\u00a03, nên có ba tâm cụm. Tâm cụm là điểm đại diện cho một nhóm.",
         "Quy tắc đầu tiên: mỗi khách vào nhóm của tâm gần mình nhất. Hãy đoán cho khách có vòng nét đứt.",
       ],
-      changes: ["Có thêm ba tâm cụm, đánh số từ 1 đến 3."],
+      changes: [
+        "Trở lại một đồ thị, vẫn là 60 khách, không còn vòng khoanh tay.",
+        "Có thêm ba tâm cụm, đánh số từ 1 đến 3.",
+      ],
       scene: { type: "scatter", config: askedCustomer, from: 0, to: 0 },
       prediction: {
         question: "Khách có vòng nét đứt sẽ vào nhóm của tâm nào?",

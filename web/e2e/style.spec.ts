@@ -8,7 +8,7 @@ import {
 /** Các bước có hình đứng yên (PLAY-03). Ghi tay theo SRS, không suy ra từ mã nguồn. */
 const STILL: Record<string, number[]> = {
   "linear-regression": [1, 2, 3, 4, 9],
-  "k-means": [1, 2, 3, 9],
+  "k-means": [3, 9], // bước 1 và 2 có chuyển động theo KM-15, KM-16
 };
 const steps = LESSONS.flatMap((lesson) =>
   Array.from({ length: STEP_COUNT }, (_, i) => ({
@@ -109,6 +109,7 @@ async function checkLocked(page: Page, name: string, normal: Locator) {
 test("nút khóa nhìn khác nút thường, vẫn nhận tiêu điểm, bấm không có tác dụng", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 }); // để có nút Các bài mà so
   await openStep(page, 1);
+  await waitForLastFrame(page); // hình phải đứng yên thì mới so được trước và sau khi bấm
   await checkLocked(page, "Lùi", button(page, "Các bài"));
 });
 

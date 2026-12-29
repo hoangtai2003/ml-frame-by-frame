@@ -17,6 +17,13 @@ const LEGEND_WIDTH = 252; // đủ cho chú giải dài nhất, trừ câu về 
 const MIN_WIDTH_BESIDE = 730; // từ bề rộng này thì chú giải nằm cạnh hình
 
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+export const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+
+export type Spot = [x: number, y: number]; // px
+
+/** Thuộc tính `transform` để đặt một hình vào chỗ của nó. */
+export const place = ([x, y]: Spot, scale?: number) =>
+  `translate(${x} ${y})` + (scale === undefined ? "" : ` scale(${scale})`);
 
 /** Chia bề rộng của cảnh cho hình và chú giải. */
 export function splitWidth(width: number) {
@@ -57,6 +64,7 @@ export function Axes({
   yTicks,
   xLabel,
   yTitle,
+  titleAbove = false,
   format = String,
   tickGap = 8,
 }: {
@@ -68,6 +76,7 @@ export function Axes({
   yTicks: Tick[];
   xLabel: string;
   yTitle: string[]; // từng dòng, xem axisTitle
+  titleAbove?: boolean; // tên trục dọc nằm ngang ở phía trên, để hình rộng hơn
   format?: (value: number) => string;
   tickGap?: number; // từ trục dọc tới mốc số
 }) {
@@ -98,7 +107,10 @@ export function Axes({
       <text x={(left + right) / 2} y={bottom + 40} textAnchor="middle">
         {xLabel}
       </text>
-      <g transform={`translate(14 ${(top + bottom) / 2}) rotate(-90)`} textAnchor="middle">
+      <g
+        transform={titleAbove ? `translate(6 ${top - 10})` : `translate(14 ${(top + bottom) / 2}) rotate(-90)`}
+        textAnchor={titleAbove ? "start" : "middle"}
+      >
         {yTitle.map((line, i) => (
           <text key={line} data-axis-title="y" y={i * LINE_HEIGHT}>
             {line}

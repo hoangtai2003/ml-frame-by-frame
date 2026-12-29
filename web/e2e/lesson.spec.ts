@@ -308,7 +308,10 @@ for (const [lesson, width] of LESSONS.flatMap((id) => [360, 768, 1440].map((w) =
         return {
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           smallest: Math.min(...sizes),
-          tickCounts: [ticks("x").length, ticks("y").length],
+          // UI-13 giới hạn từng trục, nên bước có hai đồ thị (KM-16) thì đếm riêng từng thẻ.
+          tickCounts: (document.querySelector("[data-way]") ? ['[data-way="1"] ', '[data-way="2"] '] : [""]).flatMap(
+            (chart) => ["x", "y"].map((axis) => document.querySelectorAll(`${chart}[data-tick="${axis}"]`).length),
+          ),
           overlap: overlap([...ticks("x"), ...ticks("y")]),
           main: box(".lesson-main"),
           side: box(".lesson-side"),

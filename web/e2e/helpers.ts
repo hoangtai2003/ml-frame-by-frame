@@ -1,5 +1,6 @@
 // Thao tác dùng chung của các kiểm thử trên trình duyệt.
 import { expect, type Locator, type Page } from "@playwright/test";
+import customers from "../../shared/data/customers.json" with { type: "json" };
 
 export const LESSONS = ["linear-regression", "k-means"];
 export const STEP_COUNT = 9;
@@ -31,6 +32,79 @@ export const picture = (page: Page) =>
   page.evaluate(() =>
     [".metrics", ".scene"].map((s) => document.querySelector(s)!.innerHTML).join("\n"),
   );
+
+/** Như `picture`, bỏ mã hoa văn nền: mã do React tự đặt mỗi lần mở, không phải nội dung hình. */
+export const stablePicture = async (page: Page) => (await picture(page)).replace(/_r_\w+_/g, "id");
+
+/** Tâm của các điểm và mốc số trong một đồ thị, đo trên màn hình. */
+export const measure = (chart: Locator) =>
+  chart.evaluate((root) => {
+    const center = (e: Element) => {
+      const { left, right, top, bottom } = e.getBoundingClientRect();
+      return { x: (left + right) / 2, y: (top + bottom) / 2 };
+    };
+    const ticks = (axis: "x" | "y") =>
+      [...root.querySelectorAll(`[data-tick="${axis}"]`)].map((e) => ({
+        value: Number(e.textContent),
+        at: center(e)[axis],
+      }));
+    return {
+      ticks: { x: ticks("x"), y: ticks("y") },
+      points: [...root.querySelectorAll<SVGElement>("[data-point]")].map((e) => ({
+        name: e.dataset.point!,
+        ...center(e.querySelector("[data-mark]")!),
+      })),
+    };
+  });
+
+type Tick = { value: number; at: number };
+/** Thước đo dựng từ mốc đầu và mốc cuối; các mốc ở giữa phải nằm đúng trên thước đó. */
+export function ruler(ticks: Tick[]) {
+  expect(ticks.length).toBeGreaterThanOrEqual(3);
+  const [first, last] = [ticks[0], ticks[ticks.length - 1]];
+  const perUnit = (last.at - first.at) / (last.value - first.value);
+  const at = (value: number) => first.at + (value - first.value) * perUnit;
+  for (const tick of ticks) expect(Math.abs(at(tick.value) - tick.at)).toBeLessThanOrEqual(1);
+  return { at, perUnit };
+}
+
+/** Độ lệch chuẩn của một thuộc tính, tính thẳng từ dữ liệu. */
+export const spread = (axis: number) => {
+  const values = customers.points.map((point) => point[axis]);
+  const mean = values.reduce((sum, v) => sum + v, 0) / values.length;
+  return Math.sqrt(values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length);
+};
+
+/** Các lỗi về chữ của cảnh và chú giải: đè nhau, bị hình khác che, nhỏ hơn 12 px, tràn khỏi nhãn. */
+export const textProblems = (page: Page) =>
+  page.locator(".scene").evaluate((scene) => {
+    const problems: string[] = [];
+    const texts = [...scene.querySelectorAll<SVGTextElement>("svg text")];
+    const boxes = texts.map((e) => e.getBoundingClientRect());
+    texts.forEach((text, i) => {
+      const [a, name] = [boxes[i], text.textContent];
+      boxes.slice(i + 1).forEach((b, j) => {
+        if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) {
+          problems.push(`${name} đè ${texts[i + 1 + j].textContent}`);
+        }
+      });
+      const { a: scale, b: skew } = text.getScreenCTM()!;
+      const size = parseFloat(getComputedStyle(text).fontSize) * Math.hypot(scale, skew);
+      if (size < 12) problems.push(`${name} chỉ ${size} px`);
+      for (const part of [0.1, 0.5, 0.9]) {
+        const top = document.elementFromPoint(a.left + a.width * part, a.top + a.height / 2);
+        if (top && top !== text && text.compareDocumentPosition(top) & Node.DOCUMENT_POSITION_FOLLOWING) {
+          problems.push(`${name} bị che`);
+        }
+      }
+      // Nhãn có hai lớp: bóng ở dưới, mặt nhãn vẽ sau.
+      const card = [...(text.closest("[data-label]")?.querySelectorAll("rect") ?? [])].at(-1)?.getBoundingClientRect();
+      if (card && (a.left < card.left || a.right > card.right || a.top < card.top || a.bottom > card.bottom)) {
+        problems.push(`${name} tràn khỏi nhãn`);
+      }
+    });
+    return problems;
+  });
 
 /** Các chữ trong SVG của cảnh, kể cả chú giải, nằm lố ra ngoài khung SVG chứa nó nên bị cắt. */
 export const clippedTexts = (page: Page) =>
