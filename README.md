@@ -3,7 +3,7 @@
 Trang web tiếng Việt dạy machine learning bằng cách cho xem thuật toán chạy từng khung.
 
 **Hiện có:** thuật toán K-means bằng Python và TypeScript, dữ liệu mẫu, kiểm thử,
-notebook và một trang thô chiếu K-means chạy từng khung. Các bước của bài học chưa làm.
+notebook và trang web với bài K-means đủ 9 bước.
 
 ## Cấu trúc
 
@@ -39,7 +39,11 @@ TypeScript (từ thư mục `web/`):
 npm install
 npm test
 npm run typecheck
+npm run e2e
 ```
+
+`npm run e2e` mở trang bằng Chrome và Edge đã cài trên máy. Lệnh này dùng lại máy chủ dev ở cổng
+5173 nếu đang chạy, nếu không thì tự bật.
 
 ## Khi sửa thuật toán
 

@@ -1,34 +1,60 @@
 /**
- * Cảnh điểm của K-means trên dữ liệu khách hàng (KM-06, KM-09, KM-10, UI-04, UI-09).
+ * Cảnh điểm của K-means trên dữ liệu khách hàng (KM-06, KM-09 đến KM-12, UI-09, UI-13).
  *
  * Mọi vị trí tính theo đơn vị tính toán rồi nhân với cùng một tỉ lệ ở cả hai trục, nên
- * điểm nhìn gần hơn đúng là điểm máy tính ra gần hơn. Đơn vị gốc chỉ dùng để ghi số.
+ * điểm nhìn gần hơn đúng là điểm máy tính ra gần hơn. Đơn vị gốc chỉ dùng để ghi số và
+ * để gửi tâm mới cho thuật toán.
  */
-import { useMemo } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import customers from "../../../shared/data/customers.json";
 import {
   fitScaling,
   identityScaling,
-  runKMeans,
+  toOriginal,
   toScaled,
   UNASSIGNED,
   type KMeansConfig,
   type KMeansFrame,
-  type Point,
 } from "../algorithms/kmeans";
 import type { SceneModule } from "../types";
+import {
+  buildKMeansFrames,
+  initialCentroidsOf,
+  kmeansMetrics,
+  KPicker,
+  parseKMeansConfig,
+  SceneStatus,
+  type KMeansDataset,
+} from "./kmeansScene";
+import { useSceneSize } from "./useSceneSize";
 
-const K_MIN = 2;
-const K_MAX = 6;
+const DATASET: KMeansDataset = {
+  id: "customers",
+  points: customers.points,
+  initialCentroids: customers.initialCentroids,
+  minK: 2,
+  maxK: 6,
+};
+const [VISITS, SPEND] = customers.attributes;
 
-const WIDTH = 640;
-const MARGIN = { top: 12, right: 16, bottom: 52, left: 64 };
+const MAX_PLOT_WIDTH = 540;
+const LEGEND_WIDTH = 190; // chú giải nằm cạnh hình khi đủ chỗ
+const MARGIN = { top: 10, right: 12, bottom: 48, left: 54 };
 const PADDING = 0.25; // khoảng trống quanh dữ liệu, theo độ lệch chuẩn
+const FONT_SIZE = 13;
 
-const INK = "#191919";
-const MUTED = "#666666";
-const GRID = "#e6e6e6";
-const UNASSIGNED_COLOR = "#8a8a8a";
+const DRAG_THRESHOLD = 4; // px; bấm mà không kéo thì giữ nguyên khung đang xem
+const ARROW_STEP = [1, 25]; // mỗi lần nhấn mũi tên: 1 lần mua hoặc 25 nghìn đồng
+const ARROWS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, 1],
+  ArrowDown: [0, -1],
+};
+
+const INK = "#1f2430";
+const MUTED = "#5a6172";
+const GRID = "#e4e6ec";
 
 // Màu đã kiểm từng cặp, kể cả với người mù màu. Hình vẽ quanh gốc tọa độ, bán kính khoảng 1.
 export const GROUP_STYLES = [
@@ -39,91 +65,75 @@ export const GROUP_STYLES = [
   { color: "#b98af0", path: "M0 1.2L1.15 -.8H-1.15Z" }, // tam giác ngược
   { color: "#006b3c", path: "M-.4 -1.2H.4V-.4H1.2V.4H.4V1.2H-.4V.4H-1.2V-.4H-.4Z" }, // cộng
 ];
-const UNASSIGNED_STYLE = { color: UNASSIGNED_COLOR, path: GROUP_STYLES[0].path };
-
-const styleOf = (label: number) =>
-  label === UNASSIGNED ? UNASSIGNED_STYLE : GROUP_STYLES[label];
-
-// ----- Cấu hình -----
-
-function fail(message: string): never {
-  throw new Error(`Cấu hình cảnh K-means sai: ${message}`);
-}
-
-function parseConfig(raw: unknown): KMeansConfig {
-  if (typeof raw !== "object" || raw === null) fail("phải là một đối tượng.");
-  const { dataset, k, initialCentroids, standardize, maxIterations, controls } =
-    raw as Partial<KMeansConfig>;
-
-  if (dataset !== "customers") fail('dataset phải là "customers".');
-  if (typeof k !== "number" || !Number.isInteger(k) || k < K_MIN || k > K_MAX) {
-    fail(`k phải là số nguyên từ ${K_MIN} đến ${K_MAX}.`);
-  }
-  if (typeof standardize !== "boolean") fail("standardize phải là true hoặc false.");
-  if (maxIterations !== undefined && (!Number.isInteger(maxIterations) || maxIterations < 1)) {
-    fail("maxIterations phải là số nguyên từ 1 trở lên.");
-  }
-  if (initialCentroids !== "dataset") {
-    const valid =
-      Array.isArray(initialCentroids) &&
-      initialCentroids.length === k &&
-      initialCentroids.every(
-        (c) => Array.isArray(c) && c.length === 2 && c.every(Number.isFinite),
-      );
-    if (!valid) fail('initialCentroids phải là "dataset" hoặc k tâm, mỗi tâm 2 số.');
-  }
-  return { dataset, k, initialCentroids, standardize, maxIterations, controls };
-}
-
-function initialCentroidsOf(config: KMeansConfig): number[][] {
-  if (config.initialCentroids !== "dataset") return config.initialCentroids;
-  return (customers.initialCentroids as Record<string, number[][]>)[config.k];
-}
-
-function buildFrames(config: KMeansConfig): KMeansFrame[] {
-  const { standardize, maxIterations } = config;
-  return runKMeans(customers.points, initialCentroidsOf(config), { standardize, maxIterations })
-    .frames;
-}
+const UNASSIGNED_STYLE = { color: "#7d8494", path: GROUP_STYLES[0].path };
 
 // ----- Đổi tọa độ -----
 
-/** Các mốc tròn 1, 2 hoặc 5 nhân lũy thừa của 10, nằm trong đoạn [low, high]. */
-function ticks(low: number, high: number): number[] {
-  const rough = (high - low) / 6;
-  const power = 10 ** Math.floor(Math.log10(rough));
-  const step = power * ([1, 2, 5, 10].find((m) => m * power >= rough) ?? 10);
-  const first = Math.ceil(low / step);
-  const count = Math.floor(high / step) - first + 1;
-  return Array.from({ length: count }, (_, i) => (first + i) * step);
+/** Các mốc tròn trong đoạn [low, high], dày nhất có thể mà không quá `max` mốc. */
+export function ticks(low: number, high: number, max: number): number[] {
+  for (let power = 10 ** Math.floor(Math.log10((high - low) / max)); ; power *= 10) {
+    for (const multiple of [1, 2, 2.5, 5]) {
+      const step = multiple * power;
+      const first = Math.ceil(low / step);
+      const count = Math.floor(high / step) - first + 1;
+      if (count <= max) return Array.from({ length: count }, (_, i) => (first + i) * step);
+    }
+  }
 }
 
-function createLayout(config: KMeansConfig) {
-  const scaling = config.standardize ? fitScaling(customers.points) : identityScaling(2);
-  const points = customers.points.map((p) => toScaled(p, scaling));
+function createLayout(config: KMeansConfig, width: number, maxTicks: number) {
+  const scaling = config.standardize ? fitScaling(DATASET.points) : identityScaling(2);
+  const points = DATASET.points.map((p) => toScaled(p, scaling));
   // Tính cả tâm ban đầu để tâm không nằm ngoài hình. Tâm dời đi luôn nằm giữa các điểm.
-  const all = [...points, ...initialCentroidsOf(config).map((c) => toScaled(c, scaling))];
+  const all = [
+    ...points,
+    ...initialCentroidsOf(config, DATASET).map((c) => toScaled(c, scaling)),
+  ];
   const bounds = [0, 1].map((d) => {
     const values = all.map((p) => p[d]);
-    return { low: Math.min(...values) - PADDING, high: Math.max(...values) + PADDING };
+    // Tâm bị kéo tới sát mép thì không cộng thêm khoảng trống, để trục không nới dần ra.
+    const data = points.map((p) => p[d]);
+    return {
+      low: Math.min(Math.min(...data) - PADDING, ...values),
+      high: Math.max(Math.max(...data) + PADDING, ...values),
+    };
   });
   const [bx, by] = bounds;
 
-  const unit = (WIDTH - MARGIN.left - MARGIN.right) / (bx.high - bx.low); // px mỗi đơn vị
+  const unit = (width - MARGIN.left - MARGIN.right) / (bx.high - bx.low); // px mỗi đơn vị
   const bottom = MARGIN.top + (by.high - by.low) * unit;
   const x = (value: number) => MARGIN.left + (value - bx.low) * unit;
   const y = (value: number) => bottom - (value - by.low) * unit;
+  const clamp = (value: number, d: number) =>
+    Math.min(bounds[d].high, Math.max(bounds[d].low, value));
 
   const axis = (d: number, position: (value: number) => number) => {
     const { mean, std } = scaling;
     const original = (value: number) => value * std[d] + mean[d];
-    return ticks(original(bounds[d].low), original(bounds[d].high)).map((value) => ({
+    return ticks(original(bounds[d].low), original(bounds[d].high), maxTicks).map((value) => ({
       value,
       position: position((value - mean[d]) / std[d]),
     }));
   };
 
-  return { points, x, y, bottom, height: bottom + MARGIN.bottom, xTicks: axis(0, x), yTicks: axis(1, y) };
+  return {
+    points,
+    x,
+    y,
+    bottom,
+    height: bottom + MARGIN.bottom,
+    xTicks: axis(0, x),
+    yTicks: axis(1, y),
+    toScaled: (point: number[]) => toScaled(point, scaling),
+    /** Giữ một điểm ở đơn vị gốc nằm trong hình. */
+    inside: (point: number[]) => toOriginal(toScaled(point, scaling).map(clamp), scaling),
+    /** Đổi vị trí trên hình (px) về đơn vị gốc, không cho ra ngoài hình. */
+    fromPixels: (px: number, py: number) =>
+      toOriginal(
+        [(px - MARGIN.left) / unit + bx.low, (bottom - py) / unit + by.low].map(clamp),
+        scaling,
+      ),
+  };
 }
 
 // ----- Vẽ -----
@@ -132,9 +142,10 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 function CustomerMark({ label, opacity }: { label: number; opacity: number }) {
-  const { color, path } = styleOf(label);
+  const { color, path } = label === UNASSIGNED ? UNASSIGNED_STYLE : GROUP_STYLES[label];
   return (
     <path
+      data-mark={label === UNASSIGNED ? "unassigned" : `group-${label + 1}`}
       d={path}
       transform="scale(5.5)"
       fill={color}
@@ -151,6 +162,7 @@ function CentroidMark({ index }: { index: number }) {
   return (
     <>
       <path
+        data-mark="centroid"
         d={path}
         transform="scale(13)"
         fill="#ffffff"
@@ -159,17 +171,27 @@ function CentroidMark({ index }: { index: number }) {
         strokeLinejoin="round"
         vectorEffect="non-scaling-stroke"
       />
-      <text textAnchor="middle" dominantBaseline="central" fontSize={13} fontWeight={700} fill={INK}>
+      <text
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={FONT_SIZE}
+        fontWeight={700}
+        fill={INK}
+      >
         {index + 1}
       </text>
     </>
   );
 }
 
-function LegendItem({ children, text }: { children: React.ReactNode; text: string }) {
+const AskedMark = () => (
+  <circle data-mark="asked" r={12} fill="none" stroke={INK} strokeWidth={2} strokeDasharray="4 3" />
+);
+
+function LegendItem({ children, text }: { children: ReactNode; text: string }) {
   return (
-    <li style={{ display: "flex", alignItems: "center", gap: 6 }}>
-      <svg width={36} height={36} viewBox="-18 -18 36 36" aria-hidden="true">
+    <li>
+      <svg width={36} height={34} viewBox="-18 -17 36 34" aria-hidden="true">
         {children}
       </svg>
       {text}
@@ -177,32 +199,110 @@ function LegendItem({ children, text }: { children: React.ReactNode; text: strin
   );
 }
 
-const Scene: SceneModule<KMeansConfig, KMeansFrame>["Scene"] = ({ config, from, to, t }) => {
-  const layout = useMemo(() => createLayout(config), [config]);
+const Scene: SceneModule<KMeansConfig, KMeansFrame>["Scene"] = ({
+  config,
+  from,
+  to,
+  t,
+  onEditStart,
+  onConfigChange,
+}) => {
+  const { ref, width, narrow } = useSceneSize<HTMLElement>();
+  const beside = width >= MAX_PLOT_WIDTH + LEGEND_WIDTH;
+  const plotWidth = Math.min(width, MAX_PLOT_WIDTH);
+  const layout = useMemo(
+    () => createLayout(config, plotWidth, narrow ? 4 : 6),
+    [config, plotWidth, narrow],
+  );
   const { points, x, y, bottom, height, xTicks, yTicks } = layout;
-  const [visits, spend] = customers.attributes;
+  const right = plotWidth - MARGIN.right;
+
   const progress = smooth(t);
   const shown = t < 1 ? from : to;
+  const { highlight, hideCentroids } = config;
   const hasUnassigned = [from, to].some((frame) => frame.labels.includes(UNASSIGNED));
-  const right = WIDTH - MARGIN.right;
 
-  const centroidAt = (index: number): Point =>
-    from.centroids[index].map((value, d) => mix(value, to.centroids[index][d], progress));
+  // ----- Dời tâm (KM-11, KM-12). Tâm đang dời giữ ở đơn vị gốc, thả ra mới báo lên. -----
+  const editable = Boolean(onConfigChange && config.controls?.dragCentroids);
+  const [draft, setDraft] = useState<number[][] | null>(null);
+  const draftNow = useRef<number[][] | null>(null); // bản mới nhất, vì sự kiện tới nhanh hơn lượt vẽ
+  const press = useRef<{ x: number; y: number; dragging: boolean } | null>(null);
+  const svg = useRef<SVGSVGElement>(null);
+
+  const updateDraft = (next: number[][] | null) => {
+    draftNow.current = next;
+    setDraft(next);
+  };
+  const moveCentroid = (index: number, place: (current: number[]) => number[]) => {
+    if (!draftNow.current) onEditStart?.();
+    const current = draftNow.current ?? initialCentroidsOf(config, DATASET);
+    updateDraft(current.map((c, i) => (i === index ? place(c) : c)));
+  };
+  const commit = () => {
+    const next = draftNow.current;
+    if (!next) return;
+    updateDraft(null);
+    onConfigChange?.({ ...config, initialCentroids: next });
+  };
+
+  const handlersFor = (index: number) => ({
+    onPointerDown(event: PointerEvent<SVGGElement>) {
+      if (event.button !== 0) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      press.current = { x: event.clientX, y: event.clientY, dragging: false };
+    },
+    onPointerMove(event: PointerEvent<SVGGElement>) {
+      const start = press.current;
+      if (!start || !svg.current) return;
+      const distance = Math.hypot(event.clientX - start.x, event.clientY - start.y);
+      if (!start.dragging && distance < DRAG_THRESHOLD) return;
+      start.dragging = true;
+      const box = svg.current.getBoundingClientRect();
+      const target = layout.fromPixels(event.clientX - box.left, event.clientY - box.top);
+      moveCentroid(index, () => target);
+    },
+    onPointerUp() {
+      if (press.current?.dragging) commit();
+      press.current = null;
+    },
+    onPointerCancel() {
+      if (press.current?.dragging) updateDraft(null);
+      press.current = null;
+    },
+    onKeyDown(event: KeyboardEvent<SVGGElement>) {
+      const arrow = ARROWS[event.key];
+      if (arrow) {
+        event.preventDefault();
+        moveCentroid(index, (c) => layout.inside(c.map((v, d) => v + arrow[d] * ARROW_STEP[d])));
+      } else if (event.key === "Enter") {
+        commit();
+      }
+    },
+    onBlur: commit,
+  });
+
+  const centroidAt = (index: number): number[] =>
+    draft
+      ? layout.toScaled(draft[index])
+      : from.centroids[index].map((value, d) => mix(value, to.centroids[index][d], progress));
 
   return (
-    <figure style={{ margin: 0 }}>
+    <figure ref={ref} className={beside ? "scene scene-beside" : "scene"}>
       <svg
-        viewBox={`0 0 ${WIDTH} ${height}`}
-        width="100%"
-        role="img"
-        aria-label={`${points.length} khách và ${config.k} tâm cụm, theo số lần mua và số tiền trung bình mỗi lần`}
-        style={{ display: "block" }}
+        ref={svg}
+        width={plotWidth}
+        height={height}
+        role={editable ? "group" : "img"}
+        aria-label={
+          `${points.length} khách theo số lần mua và số tiền trung bình mỗi lần` +
+          (hideCentroids ? "" : `, cùng ${config.k} tâm cụm`)
+        }
       >
-        <g fontSize={13} fill={MUTED}>
+        <g fontSize={FONT_SIZE} fill={MUTED}>
           {xTicks.map(({ value, position }) => (
             <g key={value}>
               <line x1={position} x2={position} y1={MARGIN.top} y2={bottom} stroke={GRID} />
-              <text x={position} y={bottom + 18} textAnchor="middle">
+              <text data-tick="x" x={position} y={bottom + 18} textAnchor="middle">
                 {value}
               </text>
             </g>
@@ -210,26 +310,35 @@ const Scene: SceneModule<KMeansConfig, KMeansFrame>["Scene"] = ({ config, from, 
           {yTicks.map(({ value, position }) => (
             <g key={value}>
               <line x1={MARGIN.left} x2={right} y1={position} y2={position} stroke={GRID} />
-              <text x={MARGIN.left - 8} y={position} textAnchor="end" dominantBaseline="central">
+              <text
+                data-tick="y"
+                x={MARGIN.left - 8}
+                y={position}
+                textAnchor="end"
+                dominantBaseline="central"
+              >
                 {value}
               </text>
             </g>
           ))}
-          <text x={(MARGIN.left + right) / 2} y={bottom + 42} textAnchor="middle">
-            {visits.label}
+          <text x={(MARGIN.left + right) / 2} y={bottom + 40} textAnchor="middle">
+            {VISITS.label}
           </text>
-          <text transform={`translate(16 ${(MARGIN.top + bottom) / 2}) rotate(-90)`} textAnchor="middle">
-            {`${spend.label} (${spend.unit})`}
+          <text
+            transform={`translate(14 ${(MARGIN.top + bottom) / 2}) rotate(-90)`}
+            textAnchor="middle"
+          >
+            {`${SPEND.label} (${SPEND.unit})`}
           </text>
         </g>
 
         {points.map((point, i) => {
           const before = from.labels[i];
           const after = to.labels[i];
-          const [count, amount] = customers.points[i];
+          const [count, amount] = DATASET.points[i];
           return (
-            <g key={i} transform={`translate(${x(point[0])} ${y(point[1])})`}>
-              <title>{`${count} ${visits.unit}, trung bình ${amount} ${spend.unit}`}</title>
+            <g key={i} data-point="" transform={`translate(${x(point[0])} ${y(point[1])})`}>
+              <title>{`${count} ${VISITS.unit}, trung bình ${amount} ${SPEND.unit}`}</title>
               {before === after ? (
                 <CustomerMark label={after} opacity={1} />
               ) : (
@@ -238,63 +347,85 @@ const Scene: SceneModule<KMeansConfig, KMeansFrame>["Scene"] = ({ config, from, 
                   <CustomerMark label={after} opacity={progress} />
                 </>
               )}
+              {i === highlight && <AskedMark />}
             </g>
           );
         })}
 
-        {from.centroids.map((_, index) => {
-          const [cx, cy] = centroidAt(index);
-          return (
-            <g key={index} transform={`translate(${x(cx)} ${y(cy)})`}>
-              <title>{`Tâm nhóm ${index + 1}`}</title>
-              <CentroidMark index={index} />
-            </g>
-          );
-        })}
+        {!hideCentroids &&
+          from.centroids.map((_, index) => {
+            const position = centroidAt(index);
+            const place = { transform: `translate(${x(position[0])} ${y(position[1])})` };
+            if (!editable) {
+              return (
+                <g key={index} data-centroid={index + 1} {...place}>
+                  <title>{`Tâm nhóm ${index + 1}`}</title>
+                  <CentroidMark index={index} />
+                </g>
+              );
+            }
+            const [count, amount] = (draft ?? initialCentroidsOf(config, DATASET))[index];
+            return (
+              <g
+                key={index}
+                data-centroid={index + 1}
+                data-owns-keys=""
+                className="centroid-handle"
+                tabIndex={0}
+                role="button"
+                aria-roledescription="tâm dời được"
+                aria-label={
+                  `Tâm nhóm ${index + 1}, bắt đầu ở ${Math.round(count)} ${VISITS.unit}, ` +
+                  `${Math.round(amount)} ${SPEND.unit}. Dùng phím mũi tên để dời, Enter để tính lại`
+                }
+                {...place}
+                {...handlersFor(index)}
+              >
+                <circle className="centroid-focus" r={22} />
+                <CentroidMark index={index} />
+              </g>
+            );
+          })}
       </svg>
 
-      <ul
-        aria-label="Chú giải"
-        style={{ display: "flex", flexWrap: "wrap", gap: "0 16px", margin: 0, padding: 0, listStyle: "none" }}
-      >
-        {hasUnassigned && (
-          <LegendItem text="Khách chưa gán nhóm">
-            <CustomerMark label={UNASSIGNED} opacity={1} />
-          </LegendItem>
-        )}
-        {from.centroids.map((_, index) => (
-          <LegendItem
-            key={index}
-            text={`Khách nhóm ${index + 1}${shown.emptyClusters.includes(index) ? " (đang trống)" : ""}`}
-          >
-            <CustomerMark label={index} opacity={1} />
-          </LegendItem>
-        ))}
-        <LegendItem text="Hình lớn có số: tâm của nhóm đó">
-          <CentroidMark index={0} />
-        </LegendItem>
-      </ul>
+      <figcaption>
+        <ul className="legend" aria-label="Chú giải">
+          {hasUnassigned && (
+            <LegendItem text={hideCentroids ? "Khách" : "Khách chưa gán nhóm"}>
+              <CustomerMark label={UNASSIGNED} opacity={1} />
+            </LegendItem>
+          )}
+          {!hideCentroids &&
+            from.centroids.map((_, index) => (
+              <LegendItem
+                key={index}
+                text={`Khách nhóm ${index + 1}${shown.emptyClusters.includes(index) ? " (đang trống)" : ""}`}
+              >
+                <CustomerMark label={index} opacity={1} />
+              </LegendItem>
+            ))}
+          {!hideCentroids && (
+            <LegendItem text="Hình lớn có số: tâm của nhóm đó">
+              <CentroidMark index={0} />
+            </LegendItem>
+          )}
+          {highlight !== undefined && (
+            <LegendItem text="Khách trong câu hỏi">
+              <AskedMark />
+            </LegendItem>
+          )}
+        </ul>
+        <SceneStatus frame={shown} group="nhóm" member="khách" />
+      </figcaption>
     </figure>
   );
 };
 
-const oneDecimal = new Intl.NumberFormat("vi-VN", {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-
 export const scatterScene: SceneModule<KMeansConfig, KMeansFrame> = {
-  parseConfig,
-  buildFrames,
+  parseConfig: (raw) => parseKMeansConfig(raw, DATASET),
+  buildFrames: (config) => buildKMeansFrames(config, DATASET),
   roundOf: (frame) => frame.iteration,
-  metrics: (config, frame) => [
-    { id: "iteration", label: "Vòng lặp", value: String(frame.iteration) },
-    { id: "k", label: "Số nhóm K", value: String(config.k) },
-    {
-      id: "inertia",
-      label: "Tổng bình phương khoảng cách",
-      value: frame.inertia === null ? "chưa có" : oneDecimal.format(frame.inertia),
-    },
-  ],
+  metrics: (config, frame) => kmeansMetrics(config, frame, "Số nhóm K", 1),
   Scene,
+  Controls: (props) => <KPicker label="Số nhóm K" {...props} />,
 };

@@ -54,6 +54,26 @@ export function pairDuration(pairs: number): number {
   return pairs === 0 ? 0 : Math.min(MAX_PAIR_MS, MAX_STEP_MS / pairs);
 }
 
+/**
+ * Khung cuối của vòng trước hoặc vòng sau; null khi đã ở đầu hoặc cuối (UI-10).
+ * `rounds[i]` là vòng của khung i, không giảm.
+ */
+export function roundTarget(
+  rounds: readonly number[],
+  shown: number,
+  direction: -1 | 1,
+): number | null {
+  const last = rounds.length - 1;
+  if (shown === (direction === 1 ? last : 0)) return null;
+  const current = rounds[shown];
+  if (direction === -1) {
+    for (let i = shown; i >= 0; i--) if (rounds[i] < current) return i;
+    return 0;
+  }
+  const next = rounds.find((round) => round > current);
+  return next === undefined ? last : rounds.lastIndexOf(next);
+}
+
 export class Timeline {
   private position: number; // 2.4 là đang đi 40% từ khung 2 tới khung 3
   private state: TimelineState;
@@ -100,8 +120,13 @@ export class Timeline {
   }
 
   replay(): void {
-    this.seek(this.start);
+    this.rewind();
     this.play();
+  }
+
+  /** Dừng và về khung đầu của đoạn. */
+  rewind(): void {
+    this.seek(this.start);
   }
 
   /** Dừng và nhảy tới đúng một khung trong đoạn. */

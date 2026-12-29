@@ -24,6 +24,7 @@ export interface Step {
   body: string[]; // mỗi phần tử là một đoạn
   changes?: string[]; // khối "Có gì thay đổi"
   scene: SceneSpec;
+  tryIt?: { rounds: boolean }; // có dải điều khiển; rounds: có nút Vòng trước, Vòng sau
   prediction?: {
     question: string;
     options: { id: string; label: string; explanation: string }[];
@@ -60,6 +61,8 @@ export interface SceneModule<Config, Frame> {
     onEditStart?: () => void; // trình phát dừng và về khung 0
     onConfigChange?: (next: Config) => void; // chỉ có ở bước có dải điều khiển
   }>;
+  /** Phần riêng của cảnh trong dải điều khiển, ví dụ bộ chọn K. */
+  Controls?: ComponentType<{ config: Config; onConfigChange: (next: Config) => void }>;
 }
 
 // ----- Tiến độ -----

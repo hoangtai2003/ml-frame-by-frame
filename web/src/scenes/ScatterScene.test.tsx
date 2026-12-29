@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import customers from "../../../shared/data/customers.json";
 import { fitScaling, type KMeansConfig } from "../algorithms/kmeans";
-import { GROUP_STYLES, scatterScene } from "./ScatterScene";
+import { reducedPixels, pixelScene } from "./PixelScene";
+import { GROUP_STYLES, scatterScene, ticks } from "./ScatterScene";
 
 const { Scene, parseConfig, buildFrames, metrics, roundOf } = scatterScene;
 const base: KMeansConfig = {
@@ -20,7 +21,7 @@ function render(config: KMeansConfig, from: number, to: number, t: number) {
 
 /** Vị trí 60 khách rồi tới các tâm, theo thứ tự vẽ. */
 const positions = (html: string) =>
-  [...html.matchAll(/<g transform="translate\(([\d.-]+) ([\d.-]+)\)"><title>/g)].map((m) => [
+  [...html.matchAll(/<g data-(?:point|centroid)="\d?" transform="translate\(([\d.-]+) ([\d.-]+)\)"/g)].map((m) => [
     Number(m[1]),
     Number(m[2]),
   ]);
@@ -67,6 +68,7 @@ it("KM-06: báo nhóm trống ở khung đã gán", () => {
   };
   expect(render(config, 0, 1, 0)).not.toContain("đang trống");
   expect(render(config, 0, 1, 1)).toContain("Khách nhóm 3 (đang trống)");
+  expect(render(config, 0, 1, 1)).toContain("Nhóm 3 chưa có khách nào nên tâm đứng yên.");
 });
 
 it("UI-04: ô chỉ số theo khung", () => {
@@ -80,6 +82,33 @@ it("roundOf không giảm qua các khung", () => {
   const rounds = buildFrames(base).map(roundOf);
   expect(rounds[0]).toBe(0);
   expect(rounds).toEqual([...rounds].sort((a, b) => a - b));
+});
+
+it("UI-13: mốc số tròn, không quá số mốc cho phép", () => {
+  expect(ticks(-1.7, 42.7, 6)).toEqual([0, 10, 20, 30, 40]);
+  expect(ticks(-16, 991, 6)).toEqual([0, 200, 400, 600, 800]);
+  expect(ticks(-1.7, 42.7, 4)).toEqual([0, 20, 40]);
+  expect(ticks(-16, 991, 4)).toEqual([0, 250, 500, 750]);
+});
+
+it("KM-13: chạm giới hạn vòng lặp thì ghi rõ là chưa hội tụ", () => {
+  const config = { ...base, maxIterations: 1 };
+  expect(render(config, 0, 2, 0)).not.toContain("chưa hội tụ");
+  expect(render(config, 0, 2, 1)).toContain("chưa hội tụ");
+});
+
+it.each([2, 4, 8])("AT-19: ảnh rút màu có tối đa K màu ở mọi khung đã gán, K = %s", (k) => {
+  const frames = pixelScene.buildFrames(
+    pixelScene.parseConfig({
+      dataset: "sample-image",
+      k,
+      initialCentroids: "dataset",
+      standardize: false,
+    }),
+  );
+  for (const frame of frames.slice(1)) {
+    expect(new Set(reducedPixels(frame).map(String)).size).toBeLessThanOrEqual(k);
+  }
 });
 
 describe("parseConfig", () => {

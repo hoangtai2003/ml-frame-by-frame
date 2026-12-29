@@ -1,0 +1,27 @@
+:root {
+  --ink: #1f2430;
+  --muted: #5a6172;
+  --page: #f3f5f9;
+  --surface: #ffffff;
+  --line: #d5d9e3;
+  --line-strong: #7d8494; /* viền nút, đạt 3:1 trên nền trắng */
+  --accent: #1d2b4f;
+  --accent-soft: #e3e9f7;
+  --link: #1a4fa8;
+  --correct: #0b6b43;
+  --correct-soft: #e4f4ec;
+  --wrong: #9b2c1f;
+  --wrong-soft: #fbeae7;
+
+  --font: system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --text-small: 0.875rem;
+  --text-body: 1rem;
+  --text-title: 1.375rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --radius: 10px;
+}

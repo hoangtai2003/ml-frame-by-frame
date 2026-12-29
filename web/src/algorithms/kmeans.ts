@@ -33,6 +33,8 @@ export interface KMeansConfig {
   initialCentroids: "dataset" | number[][]; // đơn vị gốc
   standardize: boolean; // khách hàng: true, ảnh: false
   maxIterations?: number; // mặc định 50
+  highlight?: number; // số thứ tự khách được khoanh, cho câu dự đoán
+  hideCentroids?: boolean; // các bước đầu chưa nói tới tâm cụm
   controls?: {
     k?: { min: number; max: number };
     dragCentroids?: boolean;
