@@ -3,22 +3,28 @@
  * dùng đơn vị gốc.
  */
 import { useMemo } from "react";
-import apartments from "../../../shared/data/apartments.json";
-import hotTea from "../../../shared/data/hot-tea.json";
-import {
-  meanPoint,
-  runLinearRegression,
-  valueAt,
-  type Line,
-  type LineConfig,
-  type LineFrame,
-  type XY,
-} from "../algorithms/linearRegression";
+import { meanPoint, valueAt, type LineConfig, type LineFrame } from "../algorithms/linearRegression";
 import { Button } from "../components/Button";
 import type { SceneModule } from "../types";
 import {
-  Axes,
-  axisTitle,
+  buildFrames,
+  clamp,
+  COLORS,
+  createLayout,
+  DATASETS,
+  datasetOf,
+  initialLineOf,
+  LineAxes,
+  lineMetrics,
+  MARGIN,
+  PointMark,
+  pointsOf,
+  PointTitle,
+  toggleSquares,
+  whole,
+  withUnit,
+} from "./linePlot";
+import {
   CHAR_WIDTH,
   FONT_SIZE,
   INK,
@@ -27,52 +33,11 @@ import {
   mix,
   splitWidth,
   SURFACE,
-  ticks,
 } from "./plot";
 import { useSceneDrag, type Draggable } from "./useSceneDrag";
 import { useSceneSize } from "./useSceneSize";
 
-// Phạm vi trục cố định, rộng hơn dữ liệu một chút, để trục không đổi khi kéo (LR-12).
-const DATASETS = {
-  apartments: {
-    ...apartments,
-    xRange: [30, 115],
-    yRange: [0, 7000],
-    arrowStep: 100, // mỗi lần nhấn mũi tên: 100 triệu đồng
-    member: "Căn hộ",
-    asked: (x: string) => `Căn ${x} cần đoán giá`,
-    summary: "căn hộ theo diện tích và giá",
-  },
-  "hot-tea": {
-    ...hotTea,
-    xRange: [10, 36],
-    yRange: [0, 130],
-    arrowStep: 5,
-    member: "Một ngày",
-    asked: (x: string) => `Ngày ${x} cần đoán số cốc`,
-    summary: "ngày theo nhiệt độ và số cốc trà nóng bán được",
-  },
-};
-const datasetOf = (config: LineConfig) => DATASETS[config.dataset as keyof typeof DATASETS];
-
-const MARGIN = { top: 10, right: 16, bottom: 48, left: 82 };
-const MIN_PLOT_HEIGHT = 230;
-
-const COLORS = {
-  point: "#257de0",
-  residual: "#f47230",
-  marked: "#a8327e",
-  asked: "#006b3c",
-  line: "#1d2b4f",
-};
-
-const whole = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
-const oneDigit = new Intl.NumberFormat("vi-VN", {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-
-// ----- Cấu hình và khung -----
+// ----- Cấu hình -----
 
 function fail(message: string): never {
   throw new Error(`Cấu hình cảnh đường thẳng sai: ${message}`);
@@ -106,87 +71,8 @@ function parseConfig(raw: unknown): LineConfig {
   return config;
 }
 
-const initialLineOf = (config: LineConfig): Line =>
-  config.initialLine === "dataset" ? datasetOf(config).initialLine : config.initialLine;
-
-function pointsOf(config: LineConfig): XY[] {
-  const { points } = datasetOf(config);
-  const { movedPoint } = config;
-  return movedPoint
-    ? points.map((p, i) => (i === movedPoint.index ? [p[0], movedPoint.y] : p))
-    : points;
-}
-
-/**
- * Khung của từng cấu hình. Bật tắt ô vuông tạo ra cấu hình mới nhưng dùng lại đúng mảng khung
- * cũ, nên trình phát giữ nguyên khung đang xem (LR-17).
- */
-const framesOf = new WeakMap<LineConfig, LineFrame[]>();
-
-function buildFrames(config: LineConfig): LineFrame[] {
-  let frames = framesOf.get(config);
-  if (!frames) {
-    frames = runLinearRegression(pointsOf(config), initialLineOf(config));
-    framesOf.set(config, frames);
-  }
-  return frames;
-}
-
-function toggleSquares(config: LineConfig): LineConfig {
-  const next = { ...config, showSquares: !config.showSquares };
-  framesOf.set(next, buildFrames(config));
-  return next;
-}
-
-// ----- Đổi tọa độ -----
-
-const clamp = (value: number, [low, high]: number[]) => Math.min(high, Math.max(low, value));
-
-function createLayout(config: LineConfig, width: number, maxTicks: number) {
-  const { points, xRange, yRange } = datasetOf(config);
-  const xs = points.map(([x]) => x);
-  const xBounds = [xRange[0], config.xMax ?? xRange[1]];
-  // Khi kéo dài trục ngang, chừa chỗ để thấy trọn đường ở đầu xa.
-  const far = config.xMax ? 1.5 * valueAt(buildFrames(config)[2].line, xBounds[1]) : 0;
-  const yBounds = [Math.min(yRange[0], far), yRange[1]];
-
-  const heightFrom = (left: number) =>
-    Math.max(MIN_PLOT_HEIGHT, Math.round((width - left - MARGIN.right) * 0.72));
-  const yAttribute = datasetOf(config).attributes[1];
-  const yTitle = axisTitle(yAttribute.label, yAttribute.unit, heightFrom(MARGIN.left));
-  const left = MARGIN.left + (yTitle.length - 1) * LINE_HEIGHT;
-  const plotWidth = width - left - MARGIN.right;
-  const bottom = MARGIN.top + heightFrom(left);
-  const xUnit = plotWidth / (xBounds[1] - xBounds[0]); // px mỗi đơn vị
-  const yUnit = (bottom - MARGIN.top) / (yBounds[1] - yBounds[0]);
-  const x = (value: number) => left + (value - xBounds[0]) * xUnit;
-  const y = (value: number) => bottom - (value - yBounds[0]) * yUnit;
-  const axis = (bounds: number[], position: (value: number) => number) =>
-    ticks(bounds[0], bounds[1], maxTicks).map((value) => ({ value, position: position(value) }));
-
-  return {
-    x,
-    y,
-    yUnit,
-    xBounds,
-    yBounds,
-    dataRange: [Math.min(...xs), Math.max(...xs)],
-    yTitle,
-    left,
-    bottom,
-    right: width - MARGIN.right,
-    height: bottom + MARGIN.bottom,
-    xTicks: axis(xBounds, x),
-    yTicks: axis(yBounds, y),
-    yFromPixels: (py: number) => clamp((bottom - py) / yUnit + yBounds[0], yBounds),
-  };
-}
-
 // ----- Hình của từng loại vật, dùng cho cả cảnh lẫn chú giải -----
 
-const PointMark = () => (
-  <circle data-mark="point" r={5} fill={COLORS.point} stroke={SURFACE} strokeWidth={1} />
-);
 const MarkedPointMark = () => (
   <path
     data-mark="marked"
@@ -300,7 +186,6 @@ const Scene: SceneModule<LineConfig, LineFrame>["Scene"] = ({
   const mean = meanPoint(points);
   const showMean = !hideLine && (canDragLine || to.phase !== "start");
 
-  const withUnit = (value: number, unit: string) => `${whole.format(value)} ${unit}`;
   const askedText = predictAt === undefined ? "" : dataset.asked(withUnit(predictAt, xAttribute.unit));
   const predicted = predictAt === undefined ? 0 : valueAt(line, predictAt);
   const predictedText = withUnit(predicted, yAttribute.unit);
@@ -329,18 +214,7 @@ const Scene: SceneModule<LineConfig, LineFrame>["Scene"] = ({
         role={canDragLine || draggedPoint !== undefined ? "group" : "img"}
         aria-label={`${points.length} ${dataset.summary}${hideLine ? "" : ", cùng một đường thẳng"}`}
       >
-        <Axes
-          left={left}
-          right={right}
-          top={MARGIN.top}
-          bottom={bottom}
-          xTicks={layout.xTicks}
-          yTicks={layout.yTicks}
-          xLabel={`${xAttribute.label} (${xAttribute.unit})`}
-          yTitle={layout.yTitle}
-          format={whole.format}
-          tickGap={14} // chừa chỗ cho tay kéo ở đầu trái của đường
-        />
+        <LineAxes config={config} layout={layout} />
 
         {/* SVG lồng bên trong để cắt mọi thứ ở mép vùng vẽ (LR-12). */}
         <svg
@@ -388,11 +262,11 @@ const Scene: SceneModule<LineConfig, LineFrame>["Scene"] = ({
           )}
         </svg>
 
-        {points.map(([px, py], i) => {
+        {points.map((point, i) => {
           if (i === draggedPoint) return null; // vẽ sau cùng để nằm trên các vật khác
           return (
-            <g key={i} data-point="" transform={`translate(${x(px)} ${y(py)})`}>
-              <title>{`${withUnit(px, xAttribute.unit)}, ${withUnit(py, yAttribute.unit)}`}</title>
+            <g key={i} data-point="" transform={`translate(${x(point[0])} ${y(point[1])})`}>
+              <PointTitle config={config} point={point} />
               <PointMark />
             </g>
           );
@@ -520,28 +394,7 @@ export const lineScene: SceneModule<LineConfig, LineFrame> = {
   parseConfig,
   buildFrames,
   roundOf: () => 0,
-  metrics(config, { line, sse }) {
-    const [xAttribute, yAttribute] = datasetOf(config).attributes;
-    const { unit } = yAttribute;
-    const value = (text: string) => (config.hideLine ? "chưa có" : text);
-    return [
-      {
-        id: "slope",
-        label: "Độ dốc",
-        value: value(`${oneDigit.format(line.slope)} ${yAttribute.unit}/${xAttribute.unit}`),
-      },
-      {
-        id: "intercept",
-        label: `Giá trị tại 0 ${xAttribute.unit}`,
-        value: value(`${whole.format(line.intercept)} ${yAttribute.unit}`),
-      },
-      {
-        id: "sse",
-        label: "Tổng bình phương sai số",
-        value: value(`${whole.format(sse)} ${unit.includes(" ") ? `(${unit})` : unit}²`),
-      },
-    ];
-  },
+  metrics: lineMetrics,
   Scene,
   Controls: ({ config, onConfigChange }) =>
     config.controls?.toggleSquares ? (

@@ -141,8 +141,6 @@ export function createLayout(config: KMeansConfig, width: number, maxTicks: numb
   };
 }
 
-export const smooth = (t: number) => t * t * (3 - 2 * t);
-
 export function CustomerAxes({ layout }: { layout: CustomerLayout }) {
   return (
     <Axes

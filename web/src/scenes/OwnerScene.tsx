@@ -15,7 +15,6 @@ import {
   DATASET,
   POINTS_ONLY,
   pointsOnlyMetrics,
-  smooth,
   VISITS,
   type CustomerLayout,
 } from "./customerPlot";
@@ -33,7 +32,7 @@ import {
   ThoughtCloud,
   ThoughtDot,
 } from "./illustration";
-import { clamp01, INK, LegendItem, mix, place, type Spot } from "./plot";
+import { clamp01, INK, LegendItem, mix, place, smooth, type Spot } from "./plot";
 import { useSceneSize } from "./useSceneSize";
 
 /** Vòng khoanh hình bầu dục, tính theo đơn vị gốc: số lần mua và nghìn đồng. */

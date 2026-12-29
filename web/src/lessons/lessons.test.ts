@@ -184,6 +184,57 @@ describe("số liệu trong lời giảng linear regression", async () => {
     }).format(value);
   const [start, shift, rotate] = framesOf("dich-duong");
 
+  it("ba căn ở bước Mở đầu đúng với dữ liệu", () => {
+    const { points } = apartments;
+    const { scene } = step("moi-can-mot-diem");
+    expect(scene).toMatchObject({ type: "homes", from: 0, to: "last" });
+    const { homes } = scene.config as { homes: { index: number; name: string }[] };
+    expect(homes.map(({ index, name }) => [name, ...points[index]])).toEqual([
+      ["A", 36, 2100],
+      ["B", 65, 3400],
+      ["C", 107, 5150],
+    ]);
+    const [a, , c] = homes.map(({ index }) => points[index]);
+    const opening = text("moi-can-mot-diem");
+    expect(opening).toContain(`có ${points.length} căn hộ đã bán`);
+    expect(opening).toContain(
+      `Căn A rộng ${a[0]} m², giá ${format(a[1])} triệu đồng, nên điểm A nằm bên trái và dưới thấp`,
+    );
+    expect(opening).toContain(
+      `Căn C rộng ${c[0]} m², giá ${format(c[1])} triệu đồng, nên điểm C nằm bên phải và trên cao`,
+    );
+    expect(opening).toContain("do dự án tự tạo, không phải giá thật");
+    // "bên trái và dưới thấp", "bên phải và trên cao": so với giữa khoảng dữ liệu của mỗi trục
+    for (const axis of [0, 1]) {
+      const values = points.map((point) => point[axis]);
+      const middle = (Math.min(...values) + Math.max(...values)) / 2;
+      expect(a[axis]).toBeLessThan(middle);
+      expect(c[axis]).toBeGreaterThan(middle);
+    }
+  });
+
+  it("nhìn chung căn rộng hơn thì đắt hơn, nhưng không phải lúc nào cũng vậy", () => {
+    const { points } = apartments;
+    // Mọi cặp có căn thứ nhất rộng hơn căn thứ hai.
+    const pairs = points.flatMap((wide) =>
+      points.filter((small) => wide[0] > small[0]).map((small) => [wide[1], small[1]]),
+    );
+    const pricier = pairs.filter(([wide, small]) => wide > small).length;
+    const cheaper = pairs.filter(([wide, small]) => wide < small).length;
+    expect(pricier / pairs.length).toBeGreaterThan(0.85);
+    expect(cheaper).toBeGreaterThan(0);
+  });
+
+  it("bước Vấn đề chỉ còn đồ thị, vẫn là 30 căn của bước Mở đầu", () => {
+    const { type, config } = step("doan-gia").scene;
+    const opening = step("moi-can-mot-diem").scene.config as { dataset: string };
+    expect(type).toBe("line");
+    expect(config).toMatchObject({ dataset: opening.dataset, hideLine: true, predictAt: 70 });
+    const [{ residuals }] = framesOf("doan-gia");
+    expect(residuals).toHaveLength(apartments.points.length);
+    expect(text("doan-gia")).toContain(`vẫn là ${residuals.length} căn ở bước trước`);
+  });
+
   it("hai căn 71 m² ở bước Vấn đề", () => {
     const prices = apartments.points.filter(([area]) => area === 71).map(([, price]) => price);
     const [low, high] = prices.sort((a, b) => a - b).map((price) => format(price));

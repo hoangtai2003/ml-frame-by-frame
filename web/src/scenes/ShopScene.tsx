@@ -15,10 +15,8 @@ import {
   DATASET,
   POINTS_ONLY,
   pointsOnlyMetrics,
-  smooth,
   SPEND,
   VISITS,
-  type CustomerLayout,
 } from "./customerPlot";
 import {
   Arrow,
@@ -34,17 +32,23 @@ import {
   Shop,
   SHOP_BOX,
 } from "./illustration";
-import { clamp01, INK, LegendItem, mix, place, SURFACE, type Spot } from "./plot";
+import {
+  buildLandingFrames,
+  checkNamed,
+  createFlight,
+  FlyingCopy,
+  LandingPoints,
+  letterSpots,
+  NamedMark,
+  type LandingFrame,
+  type Named,
+} from "./landing";
+import { clamp01, INK, LegendItem, mix, place, type Spot } from "./plot";
 import { useSceneSize } from "./useSceneSize";
 
 export interface ShopConfig {
   dataset: "customers";
-  people: { index: number; name: string }[]; // đúng ba khách, theo thứ tự hóa thành điểm
-}
-
-export interface ShopFrame {
-  landed: number; // số người đã thành điểm
-  everyone: boolean; // các khách còn lại đã hiện
+  people: Named[]; // đúng ba khách, theo thứ tự hóa thành điểm
 }
 
 // ----- Cấu hình và khung -----
@@ -57,27 +61,15 @@ function parseConfig(raw: unknown): ShopConfig {
   if (typeof raw !== "object" || raw === null) fail("phải là một đối tượng.");
   const { dataset, people } = raw as Partial<ShopConfig>;
   if (dataset !== DATASET.id) fail(`dataset phải là "${DATASET.id}".`);
-  if (!Array.isArray(people) || people.length !== PEOPLE.length) {
-    fail(`people phải có đúng ${PEOPLE.length} khách.`);
-  }
-  for (const person of people) {
-    if (!Number.isInteger(person?.index) || !(person.index in DATASET.points)) {
-      fail(`index phải là số thứ tự khách, từ 0 đến ${DATASET.points.length - 1}.`);
-    }
-    if (typeof person.name !== "string" || !/^\p{Lu}$/u.test(person.name)) {
-      fail('name phải là một chữ cái in hoa, ví dụ "A".');
-    }
-  }
-  for (const key of ["index", "name"] as const) {
-    if (new Set(people.map((p) => p[key])).size < people.length) fail(`${key} bị trùng.`);
-  }
+  checkNamed(people, {
+    key: "people",
+    noun: "khách",
+    count: PEOPLE.length,
+    total: DATASET.points.length,
+    fail,
+  });
   return raw as ShopConfig;
 }
-
-const buildFrames = ({ people }: ShopConfig): ShopFrame[] => [
-  ...Array.from({ length: people.length + 1 }, (_, landed) => ({ landed, everyone: false })),
-  { landed: people.length, everyone: true },
-];
 
 const number = new Intl.NumberFormat("vi-VN");
 
@@ -202,116 +194,18 @@ function createStage(config: ShopConfig, width: number, narrow: boolean) {
   };
 }
 
-/** Chỗ đặt chữ cái: gần điểm nhất mà không đè điểm nào, không đè chữ cái khác. */
-function letterSpots(chart: CustomerLayout, people: ShopConfig["people"]): Spot[] {
-  const dots = chart.points.map(([px, py]): Spot => [chart.x(px), chart.y(py)]);
-  const spots: Spot[] = [];
-  const free = (spot: Spot) =>
-    spot[0] > chart.left + 8 &&
-    spot[0] < chart.right - 8 &&
-    spot[1] > chart.top + 24 && // chừa lối cho đường bay
-    spot[1] < chart.bottom - 10 &&
-    dots.every((dot) => distance(dot, spot) >= 14) &&
-    spots.every((other) => distance(other, spot) >= 20);
-
-  for (const { index } of people) {
-    const [cx, cy] = dots[index];
-    const candidates: Spot[] = [];
-    for (let r = 15; r <= 90; r += 3) {
-      for (let step = 0; step < 24; step++) {
-        const angle = -Math.PI / 4 + (step * Math.PI) / 12; // xét phía trên bên phải trước
-        candidates.push([cx + r * Math.cos(angle), cy + r * Math.sin(angle)]);
-      }
-    }
-    spots.push(candidates.find(free) ?? candidates[0]);
-  }
-  return spots;
-}
-
-const between = (a: Spot, b: Spot, u: number): Spot => [mix(a[0], b[0], u), mix(a[1], b[1], u)];
-const distance = (a: Spot, b: Spot) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-
-const CURVE_STEPS = 16;
-
-/** Đường gấp khúc qua `corners` với các góc bo tròn, đi đều từ đầu tới cuối. */
-function createFlight(corners: Spot[]) {
-  const path: Spot[] = [corners[0]];
-  for (let i = 1; i < corners.length - 1; i++) {
-    const a = i === 1 ? corners[0] : between(corners[i - 1], corners[i], 0.5);
-    const b = corners[i];
-    const c = i === corners.length - 2 ? corners[i + 1] : between(b, corners[i + 1], 0.5);
-    for (let step = 1; step <= CURVE_STEPS; step++) {
-      const u = step / CURVE_STEPS;
-      path.push(between(between(a, b, u), between(b, c, u), u));
-    }
-  }
-  const lengths = [0];
-  for (let i = 1; i < path.length; i++) lengths.push(lengths[i - 1] + distance(path[i - 1], path[i]));
-  const total = lengths[lengths.length - 1];
-
-  return {
-    length: total, // px
-    /** Vị trí khi đã đi được phần `u` của đường. */
-    at(u: number): Spot {
-      const i = Math.max(1, lengths.findIndex((length) => length >= u * total));
-      const span = lengths[i] - lengths[i - 1];
-      return between(path[i - 1], path[i], span ? (u * total - lengths[i - 1]) / span : 1);
-    },
-  };
-}
-
 // ----- Vẽ -----
 
-/** Vòng quanh điểm và chữ cái bên cạnh, có vạch nối khi chỗ trống gần nhất cách điểm một đoạn. */
-function NamedMark({ name, offset: [dx, dy] }: { name: string; offset: Spot }) {
-  const length = Math.hypot(dx, dy);
-  const at = (r: number) => [(dx / length) * r, (dy / length) * r];
-  const [x1, y1] = at(7);
-  const [x2, y2] = at(length - 9);
-  return (
-    <g data-mark="named">
-      <circle r={6.5} fill="none" stroke={INK} strokeWidth={2} />
-      {length > 20 && <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={INK} strokeWidth={1.5} />}
-      <text
-        x={dx}
-        y={dy}
-        textAnchor="middle"
-        dominantBaseline="central"
-        fontSize={14}
-        fontWeight={800}
-        fill={INK}
-        stroke={SURFACE}
-        strokeWidth={3}
-        paintOrder="stroke"
-      >
-        {name}
-      </text>
-    </g>
-  );
-}
-
-const Scene: SceneModule<ShopConfig, ShopFrame>["Scene"] = ({ config, from, to, t }) => {
+const Scene: SceneModule<ShopConfig, LandingFrame>["Scene"] = ({ config, from, to, t }) => {
   const { ref, width, narrow } = useSceneSize<HTMLElement>();
   const stage = useMemo(() => createStage(config, width, narrow), [config, width, narrow]);
   const { chart, chartAt, feet, labels, personScale, shopScale, card, cardWidth, arrow } = stage;
   const { people } = config;
-  const letters = useMemo(() => letterSpots(chart, people), [chart, people]);
-
-  const dotAt = (index: number): Spot => {
-    const [px, py] = chart.points[index];
-    return [chart.x(px), chart.y(py)];
-  };
-  /** 0: chưa rời chỗ đứng, 1: đã thành điểm. */
-  const arrival = (order: number) =>
-    mix(from.landed > order ? 1 : 0, to.landed > order ? 1 : 0, t);
-
-  const others = chart.points.map((_, i) => i).filter((i) => people.every((p) => p.index !== i));
-  const crowd = mix(from.everyone ? 1 : 0, to.everyone ? 1 : 0, t);
-  /** Các khách còn lại nở ra lần lượt từ trái sang phải. */
-  const grown = (index: number) => {
-    const delay = ((dotAt(index)[0] - chart.left) / (chart.right - chart.left)) * 0.6;
-    return smooth(clamp01((crowd - delay) / 0.4));
-  };
+  const dots = useMemo(
+    () => chart.points.map(([px, py]): Spot => [chart.x(px), chart.y(py)]),
+    [chart],
+  );
+  const letters = useMemo(() => letterSpots(dots, people, chart), [dots, people, chart]);
 
   const described = people
     .map(({ index, name }) => {
@@ -350,32 +244,21 @@ const Scene: SceneModule<ShopConfig, ShopFrame>["Scene"] = ({ config, from, to, 
           <Card width={cardWidth} height={stage.cardHeight} />
         </g>
 
-        {/* Bản sao vẽ trước mọi chữ của đồ thị và nhãn, nên không bao giờ che chữ. */}
-        {people.map(({ name }, order) => {
-          const progress = arrival(order);
-          if (progress === 0 || progress === 1) return null;
-          const flight = stage.flights[order];
-          const u = smooth(progress);
-          // Giữ hình người tới sát chỗ đáp; chỉ hóa thành điểm ở đoạn cuối, tính bằng px.
-          const left = (1 - u) * flight.length;
-          const asDot = clamp01((18 - left) / 12);
-          const size =
-            mix(personScale, stage.flyingScale, smooth(clamp01(u / 0.3))) *
-            mix(0.35, 1, clamp01(left / 30));
-          return (
-            <g key={name} data-flying={name} transform={place(flight.at(u))}>
-              {asDot < 1 && (
-                <g
-                  transform={`scale(${size}) translate(0 ${PERSON_HEIGHT / 2})`}
-                  opacity={1 - asDot}
-                >
-                  <Person look={PEOPLE[order]} />
-                </g>
-              )}
-              {asDot > 0 && <CustomerMark label={UNASSIGNED} opacity={asDot} />}
-            </g>
-          );
-        })}
+        {people.map(({ name }, order) => (
+          <FlyingCopy
+            key={name}
+            name={name}
+            order={order}
+            from={from}
+            to={to}
+            t={t}
+            flight={stage.flights[order]}
+            scale={[personScale, stage.flyingScale]}
+            center={[0, PERSON_HEIGHT / 2]}
+            draw={() => <Person look={PEOPLE[order]} />}
+            mark={(opacity) => <CustomerMark label={UNASSIGNED} opacity={opacity} />}
+          />
+        ))}
 
         {stage.beside && (
           <text
@@ -391,42 +274,22 @@ const Scene: SceneModule<ShopConfig, ShopFrame>["Scene"] = ({ config, from, to, 
         )}
         <g data-chart-width={cardWidth - 5} transform={place(chartAt)}>
           <CustomerAxes layout={chart} />
-          {crowd > 0 &&
-            others.map((index) => {
-              const size = grown(index);
-              if (size === 0) return null;
-              return (
-                <g
-                  key={index}
-                  data-point=""
-                  transform={place(dotAt(index), size === 1 ? undefined : size)}
-                >
-                  <CustomerTitle index={index} />
-                  <CustomerMark label={UNASSIGNED} opacity={1} />
-                </g>
-              );
-            })}
-          {people.map(({ index, name }, order) => {
-            const progress = arrival(order);
-            const dot = dotAt(index);
-            const letter = letters[order];
-            return (
-              <g key={name}>
-                {progress === 1 && (
-                  <g data-point={name} transform={place(dot)}>
-                    <CustomerTitle index={index} />
-                    <CustomerMark label={UNASSIGNED} opacity={1} />
-                  </g>
-                )}
-                {/* Đợi bản sao tới sát điểm rồi mới hiện, để nó không bay qua chữ cái. */}
-                {progress > 0.95 && (
-                  <g transform={place(dot)} opacity={(progress - 0.95) / 0.05}>
-                    <NamedMark name={name} offset={[letter[0] - dot[0], letter[1] - dot[1]]} />
-                  </g>
-                )}
-              </g>
-            );
-          })}
+          <LandingPoints
+            from={from}
+            to={to}
+            t={t}
+            dots={dots}
+            named={people}
+            letters={letters}
+            left={chart.left}
+            right={chart.right}
+            point={(index) => (
+              <>
+                <CustomerTitle index={index} />
+                <CustomerMark label={UNASSIGNED} opacity={1} />
+              </>
+            )}
+          />
         </g>
 
         {people.map(({ name }, order) => (
@@ -457,9 +320,9 @@ const Scene: SceneModule<ShopConfig, ShopFrame>["Scene"] = ({ config, from, to, 
   );
 };
 
-export const shopScene: SceneModule<ShopConfig, ShopFrame> = {
+export const shopScene: SceneModule<ShopConfig, LandingFrame> = {
   parseConfig,
-  buildFrames,
+  buildFrames: ({ people }) => buildLandingFrames(people.length),
   roundOf: () => 0,
   metrics: pointsOnlyMetrics,
   Scene,

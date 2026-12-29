@@ -12,7 +12,6 @@ import {
   CustomerTitle,
   DATASET,
   GROUP_STYLES,
-  smooth,
   SPEND,
   VISITS,
 } from "./customerPlot";
@@ -24,7 +23,7 @@ import {
   parseKMeansConfig,
   SceneStatus,
 } from "./kmeansScene";
-import { FONT_SIZE, INK, LegendItem, mix, splitWidth, SURFACE } from "./plot";
+import { FONT_SIZE, INK, LegendItem, mix, smooth, splitWidth, SURFACE } from "./plot";
 import { useSceneDrag, type Draggable } from "./useSceneDrag";
 import { useSceneSize } from "./useSceneSize";
 

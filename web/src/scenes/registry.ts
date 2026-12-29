@@ -9,6 +9,7 @@ const loaders: Record<string, () => Promise<AnySceneModule>> = {
   pixel: () => import("./PixelScene").then((module) => module.pixelScene),
   shop: () => import("./ShopScene").then((module) => module.shopScene),
   owner: () => import("./OwnerScene").then((module) => module.ownerScene),
+  homes: () => import("./HomesScene").then((module) => module.homesScene),
   line: () => import("./LineScene").then((module) => module.lineScene),
 };
 

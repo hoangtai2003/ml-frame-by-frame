@@ -7,7 +7,7 @@ import {
 
 /** Các bước có hình đứng yên (PLAY-03). Ghi tay theo SRS, không suy ra từ mã nguồn. */
 const STILL: Record<string, number[]> = {
-  "linear-regression": [1, 2, 3, 4, 9],
+  "linear-regression": [2, 3, 4, 9], // bước 1 có chuyển động theo LR-20
   "k-means": [3, 9], // bước 1 và 2 có chuyển động theo KM-15, KM-16
 };
 const steps = LESSONS.flatMap((lesson) =>

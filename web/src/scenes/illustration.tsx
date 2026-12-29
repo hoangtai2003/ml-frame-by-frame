@@ -8,7 +8,7 @@
 import { useId, type ReactNode } from "react";
 import { INK, MUTED, SURFACE } from "./plot";
 
-const OUTLINE = {
+export const OUTLINE = {
   stroke: INK,
   strokeWidth: 2.2,
   strokeLinejoin: "round",
@@ -23,39 +23,54 @@ export const project = (x: number, y: number, z = 0): [number, number] => [
   (x + y) * 0.5 - z,
 ];
 
-type Corner = [x: number, y: number, z: number];
+export type Corner = [x: number, y: number, z: number];
 
-function Face({ corners, fill }: { corners: Corner[]; fill: string }) {
+type Paint = { fill: string; outline?: number }; // outline: độ dày nét viền
+
+export function Face({ corners, fill, outline = OUTLINE.strokeWidth }: Paint & { corners: Corner[] }) {
   const points = corners.map((corner) => project(...corner).map((v) => v.toFixed(1)).join()).join(" ");
-  return <polygon points={points} fill={fill} {...OUTLINE} />;
+  return <polygon points={points} fill={fill} {...OUTLINE} strokeWidth={outline} />;
 }
 
-type Range = [from: number, to: number];
+export type Range = [from: number, to: number];
 
 /** Mặt trước: nằm trên y cố định, chạy theo x. */
-const Front = ({ y, x, z, fill }: { y: number; x: Range; z: Range; fill: string }) => (
+export const Front = ({ y, x, z, ...paint }: Paint & { y: number; x: Range; z: Range }) => (
   <Face
-    fill={fill}
+    {...paint}
     corners={[[x[0], y, z[0]], [x[1], y, z[0]], [x[1], y, z[1]], [x[0], y, z[1]]]}
   />
 );
 
 /** Mặt bên: nằm trên x cố định, chạy theo y. */
-const Side = ({ x, y, z, fill }: { x: number; y: Range; z: Range; fill: string }) => (
+export const Side = ({ x, y, z, ...paint }: Paint & { x: number; y: Range; z: Range }) => (
   <Face
-    fill={fill}
+    {...paint}
     corners={[[x, y[0], z[0]], [x, y[1], z[0]], [x, y[1], z[1]], [x, y[0], z[1]]]}
   />
 );
 
 /** Khối hộp, thấy ba mặt: trước, bên, trên. */
-export function Box({ x, y, z, fills }: { x: Range; y: Range; z: Range; fills: [string, string, string] }) {
+export function Box({
+  x,
+  y,
+  z,
+  fills,
+  outline,
+}: {
+  x: Range;
+  y: Range;
+  z: Range;
+  fills: [string, string, string];
+  outline?: number;
+}) {
   return (
     <>
-      <Front y={y[1]} x={x} z={z} fill={fills[0]} />
-      <Side x={x[1]} y={y} z={z} fill={fills[1]} />
+      <Front y={y[1]} x={x} z={z} fill={fills[0]} outline={outline} />
+      <Side x={x[1]} y={y} z={z} fill={fills[1]} outline={outline} />
       <Face
         fill={fills[2]}
+        outline={outline}
         corners={[[x[0], y[0], z[1]], [x[1], y[0], z[1]], [x[1], y[1], z[1]], [x[0], y[1], z[1]]]}
       />
     </>

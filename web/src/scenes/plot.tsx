@@ -18,6 +18,7 @@ const MIN_WIDTH_BESIDE = 730; // từ bề rộng này thì chú giải nằm c�
 
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+export const smooth = (t: number) => t * t * (3 - 2 * t);
 
 export type Spot = [x: number, y: number]; // px
 

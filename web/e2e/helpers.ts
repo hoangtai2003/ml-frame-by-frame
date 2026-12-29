@@ -43,9 +43,11 @@ export const measure = (chart: Locator) =>
       const { left, right, top, bottom } = e.getBoundingClientRect();
       return { x: (left + right) / 2, y: (top + bottom) / 2 };
     };
+    // Mốc viết theo kiểu Việt Nam: "2.000" là hai nghìn, "0,5" là một nửa.
+    const parse = (text: string) => Number(text.replaceAll(".", "").replace(",", "."));
     const ticks = (axis: "x" | "y") =>
       [...root.querySelectorAll(`[data-tick="${axis}"]`)].map((e) => ({
-        value: Number(e.textContent),
+        value: parse(e.textContent!),
         at: center(e)[axis],
       }));
     return {
@@ -89,11 +91,13 @@ export const textProblems = (page: Page) =>
         }
       });
       const { a: scale, b: skew } = text.getScreenCTM()!;
-      const size = parseFloat(getComputedStyle(text).fontSize) * Math.hypot(scale, skew);
+      const parts = [text, ...text.querySelectorAll("tspan")]; // mỗi phần có thể có cỡ chữ riêng
+      const size = Math.min(...parts.map((e) => parseFloat(getComputedStyle(e).fontSize))) * Math.hypot(scale, skew);
       if (size < 12) problems.push(`${name} chỉ ${size} px`);
       for (const part of [0.1, 0.5, 0.9]) {
         const top = document.elementFromPoint(a.left + a.width * part, a.top + a.height / 2);
-        if (top && top !== text && text.compareDocumentPosition(top) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        // `contains`: phần <tspan> của chính dòng chữ thì không phải vật che nó.
+        if (top && !text.contains(top) && text.compareDocumentPosition(top) & Node.DOCUMENT_POSITION_FOLLOWING) {
           problems.push(`${name} bị che`);
         }
       }

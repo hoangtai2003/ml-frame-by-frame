@@ -30,10 +30,22 @@ export const linearRegressionLesson: Lesson = {
       title: "Mỗi căn hộ là một điểm",
       body: [
         "Ta có 30 căn hộ đã bán. Với mỗi căn, ta biết hai điều: diện tích và giá.",
-        "Điểm càng ở bên phải thì căn càng rộng. Điểm càng ở trên cao thì giá càng cao. Nhìn chung, căn rộng hơn thì đắt hơn.",
-        "Dữ liệu này do dự án tự tạo, không phải giá thật.",
+        "Trên đồ thị, mỗi căn là một điểm. Căn A rộng 36 m², giá 2.100 triệu đồng, nên điểm A nằm bên trái và dưới thấp. Căn C rộng 107 m², giá 5.150 triệu đồng, nên điểm C nằm bên phải và trên cao.",
+        "Nhìn chung, căn rộng hơn thì đắt hơn, nhưng không phải lúc nào cũng vậy. Dữ liệu này do dự án tự tạo, không phải giá thật.",
       ],
-      scene: { type: "line", config: { ...apartments, hideLine: true }, from: 0, to: 0 },
+      scene: {
+        type: "homes",
+        config: {
+          dataset: "apartments",
+          homes: [
+            { index: 27, name: "A" },
+            { index: 11, name: "B" },
+            { index: 15, name: "C" },
+          ],
+        },
+        from: 0,
+        to: "last",
+      },
     },
     {
       id: "doan-gia",
@@ -45,7 +57,10 @@ export const linearRegressionLesson: Lesson = {
         "Nhìn sang căn gần giống nhất cũng chưa đủ. Có hai căn cùng rộng 71 m², một căn 3.550 triệu đồng, căn kia 4.050 triệu đồng. Nên theo căn nào?",
         "Thay vì dựa vào một hai căn, ta tìm một đường thẳng đi giữa cả 30 căn, rồi đọc giá trên đường đó. Cách này gọi là linear regression.",
       ],
-      changes: ["Vạch nét đứt đánh dấu chỗ 70 m² cần đoán giá."],
+      changes: [
+        "Hình chỉ còn đồ thị, vẫn là 30 căn ở bước trước.",
+        "Vạch nét đứt đánh dấu chỗ 70 m² cần đoán giá.",
+      ],
       scene: {
         type: "line",
         config: { ...apartments, hideLine: true, predictAt: ASKED_AREA },
