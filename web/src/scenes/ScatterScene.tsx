@@ -26,7 +26,19 @@ import {
   SceneStatus,
   type KMeansDataset,
 } from "./kmeansScene";
-import { Axes, FONT_SIZE, INK, LegendItem, mix, ticks } from "./plot";
+import {
+  Axes,
+  axisTitle,
+  FONT_SIZE,
+  INK,
+  LegendItem,
+  LINE_HEIGHT,
+  mix,
+  NEUTRAL,
+  splitWidth,
+  SURFACE,
+  ticks,
+} from "./plot";
 import { useSceneDrag, type Draggable } from "./useSceneDrag";
 import { useSceneSize } from "./useSceneSize";
 
@@ -39,9 +51,7 @@ const DATASET: KMeansDataset = {
 };
 const [VISITS, SPEND] = customers.attributes;
 
-const MAX_PLOT_WIDTH = 540;
-const LEGEND_WIDTH = 190; // chú giải nằm cạnh hình khi đủ chỗ
-const MARGIN = { top: 10, right: 12, bottom: 48, left: 54 };
+const MARGIN = { top: 10, right: 12, bottom: 48, left: 60 };
 const PADDING = 0.25; // khoảng trống quanh dữ liệu, theo độ lệch chuẩn
 
 const ARROW_STEP = [1, 25]; // mỗi lần nhấn mũi tên: 1 lần mua hoặc 25 nghìn đồng
@@ -55,7 +65,7 @@ export const GROUP_STYLES = [
   { color: "#b98af0", path: "M0 1.2L1.15 -.8H-1.15Z" }, // tam giác ngược
   { color: "#006b3c", path: "M-.4 -1.2H.4V-.4H1.2V.4H.4V1.2H-.4V.4H-1.2V-.4H-.4Z" }, // cộng
 ];
-const UNASSIGNED_STYLE = { color: "#7d8494", path: GROUP_STYLES[0].path };
+const UNASSIGNED_STYLE = { color: NEUTRAL, path: GROUP_STYLES[0].path };
 
 // ----- Đổi tọa độ -----
 
@@ -78,9 +88,16 @@ function createLayout(config: KMeansConfig, width: number, maxTicks: number) {
   });
   const [bx, by] = bounds;
 
-  const unit = (width - MARGIN.left - MARGIN.right) / (bx.high - bx.low); // px mỗi đơn vị
+  const unitFrom = (left: number) => (width - left - MARGIN.right) / (bx.high - bx.low);
+  const yTitle = axisTitle(
+    SPEND.label,
+    SPEND.unit,
+    (by.high - by.low) * unitFrom(MARGIN.left),
+  );
+  const left = MARGIN.left + (yTitle.length - 1) * LINE_HEIGHT;
+  const unit = unitFrom(left); // px mỗi đơn vị
   const bottom = MARGIN.top + (by.high - by.low) * unit;
-  const x = (value: number) => MARGIN.left + (value - bx.low) * unit;
+  const x = (value: number) => left + (value - bx.low) * unit;
   const y = (value: number) => bottom - (value - by.low) * unit;
   const clamp = (value: number, d: number) =>
     Math.min(bounds[d].high, Math.max(bounds[d].low, value));
@@ -98,7 +115,9 @@ function createLayout(config: KMeansConfig, width: number, maxTicks: number) {
     points,
     x,
     y,
+    left,
     bottom,
+    yTitle,
     height: bottom + MARGIN.bottom,
     xTicks: axis(0, x),
     yTicks: axis(1, y),
@@ -108,7 +127,7 @@ function createLayout(config: KMeansConfig, width: number, maxTicks: number) {
     /** Đổi vị trí trên hình (px) về đơn vị gốc, không cho ra ngoài hình. */
     fromPixels: (px: number, py: number) =>
       toOriginal(
-        [(px - MARGIN.left) / unit + bx.low, (bottom - py) / unit + by.low].map(clamp),
+        [(px - left) / unit + bx.low, (bottom - py) / unit + by.low].map(clamp),
         scaling,
       ),
   };
@@ -126,7 +145,7 @@ function CustomerMark({ label, opacity }: { label: number; opacity: number }) {
       d={path}
       transform="scale(5.5)"
       fill={color}
-      stroke="#ffffff"
+      stroke={SURFACE}
       strokeWidth={1}
       vectorEffect="non-scaling-stroke"
       opacity={opacity}
@@ -142,7 +161,7 @@ function CentroidMark({ index }: { index: number }) {
         data-mark="centroid"
         d={path}
         transform="scale(13)"
-        fill="#ffffff"
+        fill={SURFACE}
         stroke={color}
         strokeWidth={3.5}
         strokeLinejoin="round"
@@ -174,8 +193,7 @@ const Scene: SceneModule<KMeansConfig, KMeansFrame>["Scene"] = ({
   onConfigChange,
 }) => {
   const { ref, width, narrow } = useSceneSize<HTMLElement>();
-  const beside = width >= MAX_PLOT_WIDTH + LEGEND_WIDTH;
-  const plotWidth = Math.min(width, MAX_PLOT_WIDTH);
+  const { beside, plotWidth } = splitWidth(width);
   const layout = useMemo(
     () => createLayout(config, plotWidth, narrow ? 4 : 6),
     [config, plotWidth, narrow],
@@ -223,14 +241,14 @@ const Scene: SceneModule<KMeansConfig, KMeansFrame>["Scene"] = ({
         }
       >
         <Axes
-          left={MARGIN.left}
+          left={layout.left}
           right={right}
           top={MARGIN.top}
           bottom={bottom}
           xTicks={xTicks}
           yTicks={yTicks}
           xLabel={VISITS.label}
-          yLabel={`${SPEND.label} (${SPEND.unit})`}
+          yTitle={layout.yTitle}
         />
 
         {points.map((point, i) => {
@@ -306,7 +324,8 @@ const Scene: SceneModule<KMeansConfig, KMeansFrame>["Scene"] = ({
               </LegendItem>
             ))}
           {!hideCentroids && (
-            <LegendItem text="Hình lớn có số: tâm của nhóm đó">
+            // Dấu cách không ngắt, để khi thiếu chỗ thì xuống dòng ngay sau dấu hai chấm.
+            <LegendItem text={"Hình lớn có số: tâm\u00a0của\u00a0nhóm\u00a0đó"}>
               <CentroidMark index={0} />
             </LegendItem>
           )}

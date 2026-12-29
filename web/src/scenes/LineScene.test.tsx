@@ -91,6 +91,14 @@ it("LR-14: đọc giá ở 70 m² trên đường, phần ngoài dữ liệu v�
   expect(marks(render(base, 0, 0, 1), "line-outside")).toHaveLength(2);
 });
 
+it("LR-14: nhãn giá dài hơn đường gióng thì đơn vị xuống dòng, chữ vẫn đủ", () => {
+  const label = (predictAt: number) =>
+    render({ ...base, predictAt }, 2, 2, 1).match(/<text data-predicted=""[^>]*>(.*?)<\/text>/)![1];
+  expect(label(70)).not.toContain("<tspan");
+  expect(label(40).match(/<tspan/g)).toHaveLength(2);
+  expect(label(40).replace(/<[^>]+>/g, "")).toMatch(/^[\d.]+ triệu đồng$/);
+});
+
 it("LR-15: báo khi mọi điểm có cùng x", () => {
   const message = "Mọi điểm có cùng giá trị ngang nên không tính được độ dốc.";
   const frame = buildFrames(base)[2];

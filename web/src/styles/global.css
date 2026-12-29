@@ -76,10 +76,13 @@ a {
   background: var(--accent-soft);
 }
 
+/* Nút khóa: nền chìm, viền nét đứt và chữ mảnh, nên nhận ra được cả khi không phân biệt màu. */
 .button[aria-disabled="true"] {
-  border-color: var(--line);
+  border-style: dashed;
+  background: var(--locked);
   color: var(--muted);
-  cursor: default;
+  font-weight: 400;
+  cursor: not-allowed;
 }
 
 .button-primary,
@@ -277,7 +280,7 @@ a {
 }
 
 .lesson-heading h1 {
-  font-size: 1.25rem;
+  font-size: 1.0625rem;
 }
 
 .lesson-heading h1 span {
@@ -316,7 +319,7 @@ a {
 }
 
 .metrics dd {
-  font-size: 1.125rem;
+  font-size: 1.0625rem;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
 }
@@ -371,6 +374,11 @@ a {
   min-height: 1.55em;
   font-size: var(--text-small);
   font-weight: 600;
+}
+
+/* Hình đứng yên thì không có nút phát ở dưới, nên không cần giữ chỗ cho dòng báo. */
+.scene:last-child .scene-status {
+  min-height: 0;
 }
 
 .drag-handle {
@@ -479,6 +487,7 @@ a {
 
 .step-nav a {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* tên dài hơn cột thì tràn đều hai bên, ô số vẫn ở giữa */
   gap: 2px;
   justify-items: center;
   color: var(--ink);
@@ -679,7 +688,7 @@ a {
 }
 
 .home h1 {
-  font-size: clamp(1.75rem, 5vw, 2.5rem);
+  font-size: clamp(1.5rem, 4vw, 2rem);
 }
 
 .hero-art {

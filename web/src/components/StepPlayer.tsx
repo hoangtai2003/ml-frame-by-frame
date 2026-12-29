@@ -6,7 +6,7 @@
  */
 import { useMemo, useState } from "react";
 import { useShortcuts } from "../engine/shortcuts";
-import { roundTarget, shownFrame, useTimeline } from "../engine/timeline";
+import { resolveFrame, roundTarget, shownFrame, useTimeline } from "../engine/timeline";
 import type { AnySceneModule } from "../scenes/registry";
 import type { Step } from "../types";
 import { Button } from "./Button";
@@ -22,7 +22,9 @@ export function StepPlayer({ step, module }: { step: Step; module: AnySceneModul
 
   const shown = shownFrame(state);
   const atEnd = state.t === 1;
-  const moves = scene.from !== scene.to;
+  // So số khung thật, vì "last" có thể trùng với một khung ghi bằng số.
+  const still =
+    resolveFrame(scene.from, frames.length) === resolveFrame(scene.to, frames.length);
   const toggle = () => (state.playing ? timeline.pause() : timeline.play());
   const replay = () => timeline.replay();
   useShortcuts({ toggle, replay });
@@ -43,13 +45,14 @@ export function StepPlayer({ step, module }: { step: Step; module: AnySceneModul
           onEditStart={tryIt && (() => timeline.rewind())}
           onConfigChange={tryIt && setConfig}
         />
-        <PlayerControls
-          playing={state.playing}
-          canPlay={!atEnd}
-          canReplay={moves}
-          onToggle={toggle}
-          onReplay={replay}
-        />
+        {!still && (
+          <PlayerControls
+            playing={state.playing}
+            canPlay={!atEnd}
+            onToggle={toggle}
+            onReplay={replay}
+          />
+        )}
       </div>
       {tryIt && (
         <div className="try-strip" role="group" aria-label="Tự thử">

@@ -16,7 +16,19 @@ import {
 } from "../algorithms/linearRegression";
 import { Button } from "../components/Button";
 import type { SceneModule } from "../types";
-import { Axes, FONT_SIZE, INK, LegendItem, mix, ticks } from "./plot";
+import {
+  Axes,
+  axisTitle,
+  CHAR_WIDTH,
+  FONT_SIZE,
+  INK,
+  LegendItem,
+  LINE_HEIGHT,
+  mix,
+  splitWidth,
+  SURFACE,
+  ticks,
+} from "./plot";
 import { useSceneDrag, type Draggable } from "./useSceneDrag";
 import { useSceneSize } from "./useSceneSize";
 
@@ -43,9 +55,7 @@ const DATASETS = {
 };
 const datasetOf = (config: LineConfig) => DATASETS[config.dataset as keyof typeof DATASETS];
 
-const MAX_PLOT_WIDTH = 540;
-const LEGEND_WIDTH = 190; // chú giải nằm cạnh hình khi đủ chỗ
-const MARGIN = { top: 10, right: 16, bottom: 48, left: 72 };
+const MARGIN = { top: 10, right: 16, bottom: 48, left: 82 };
 const MIN_PLOT_HEIGHT = 230;
 
 const COLORS = {
@@ -140,11 +150,16 @@ function createLayout(config: LineConfig, width: number, maxTicks: number) {
   const far = config.xMax ? 1.5 * valueAt(buildFrames(config)[2].line, xBounds[1]) : 0;
   const yBounds = [Math.min(yRange[0], far), yRange[1]];
 
-  const plotWidth = width - MARGIN.left - MARGIN.right;
-  const bottom = MARGIN.top + Math.max(MIN_PLOT_HEIGHT, Math.round(plotWidth * 0.72));
+  const heightFrom = (left: number) =>
+    Math.max(MIN_PLOT_HEIGHT, Math.round((width - left - MARGIN.right) * 0.72));
+  const yAttribute = datasetOf(config).attributes[1];
+  const yTitle = axisTitle(yAttribute.label, yAttribute.unit, heightFrom(MARGIN.left));
+  const left = MARGIN.left + (yTitle.length - 1) * LINE_HEIGHT;
+  const plotWidth = width - left - MARGIN.right;
+  const bottom = MARGIN.top + heightFrom(left);
   const xUnit = plotWidth / (xBounds[1] - xBounds[0]); // px mỗi đơn vị
   const yUnit = (bottom - MARGIN.top) / (yBounds[1] - yBounds[0]);
-  const x = (value: number) => MARGIN.left + (value - xBounds[0]) * xUnit;
+  const x = (value: number) => left + (value - xBounds[0]) * xUnit;
   const y = (value: number) => bottom - (value - yBounds[0]) * yUnit;
   const axis = (bounds: number[], position: (value: number) => number) =>
     ticks(bounds[0], bounds[1], maxTicks).map((value) => ({ value, position: position(value) }));
@@ -156,6 +171,8 @@ function createLayout(config: LineConfig, width: number, maxTicks: number) {
     xBounds,
     yBounds,
     dataRange: [Math.min(...xs), Math.max(...xs)],
+    yTitle,
+    left,
     bottom,
     right: width - MARGIN.right,
     height: bottom + MARGIN.bottom,
@@ -168,23 +185,23 @@ function createLayout(config: LineConfig, width: number, maxTicks: number) {
 // ----- Hình của từng loại vật, dùng cho cả cảnh lẫn chú giải -----
 
 const PointMark = () => (
-  <circle data-mark="point" r={5} fill={COLORS.point} stroke="#ffffff" strokeWidth={1} />
+  <circle data-mark="point" r={5} fill={COLORS.point} stroke={SURFACE} strokeWidth={1} />
 );
 const MarkedPointMark = () => (
   <path
     data-mark="marked"
     d="M0 -10L10 0L0 10L-10 0Z"
     fill={COLORS.marked}
-    stroke="#ffffff"
+    stroke={SURFACE}
     strokeWidth={1.5}
   />
 );
 const LineEndMark = () => (
-  <circle data-mark="line-end" r={8} fill="#ffffff" stroke={COLORS.line} strokeWidth={3.5} />
+  <circle data-mark="line-end" r={8} fill={SURFACE} stroke={COLORS.line} strokeWidth={3.5} />
 );
 const MeanMark = () => (
   <g data-mark="mean" strokeLinecap="round">
-    <path d="M-8 0H8M0 -8V8" stroke="#ffffff" strokeWidth={7} />
+    <path d="M-8 0H8M0 -8V8" stroke={SURFACE} strokeWidth={7} />
     <path d="M-8 0H8M0 -8V8" stroke={INK} strokeWidth={3} />
   </g>
 );
@@ -227,13 +244,12 @@ const Scene: SceneModule<LineConfig, LineFrame>["Scene"] = ({
   onConfigChange,
 }) => {
   const { ref, width, narrow } = useSceneSize<HTMLElement>();
-  const beside = width >= MAX_PLOT_WIDTH + LEGEND_WIDTH;
-  const plotWidth = Math.min(width, MAX_PLOT_WIDTH);
+  const { beside, plotWidth } = splitWidth(width);
   const layout = useMemo(
     () => createLayout(config, plotWidth, narrow ? 4 : 6),
     [config, plotWidth, narrow],
   );
-  const { x, y, xBounds, dataRange, bottom, right, height } = layout;
+  const { x, y, xBounds, dataRange, left, bottom, right, height } = layout;
   const dataset = datasetOf(config);
   const [xAttribute, yAttribute] = dataset.attributes;
   const { hideLine, showSquares, predictAt, controls } = config;
@@ -258,11 +274,11 @@ const Scene: SceneModule<LineConfig, LineFrame>["Scene"] = ({
     vertical(
       (current) => valueAt(initialLineOf(current), xBounds[end]),
       (current, value) => {
-        const [left, rightEnd] = xBounds.map((bound, i) =>
+        const [leftEnd, rightEnd] = xBounds.map((bound, i) =>
           i === end ? value : valueAt(initialLineOf(current), bound),
         );
-        const slope = (rightEnd - left) / (xBounds[1] - xBounds[0]);
-        return { ...current, initialLine: { slope, intercept: left - slope * xBounds[0] } };
+        const slope = (rightEnd - leftEnd) / (xBounds[1] - xBounds[0]);
+        return { ...current, initialLine: { slope, intercept: leftEnd - slope * xBounds[0] } };
       },
     );
   const movablePoint = (index: number) =>
@@ -287,6 +303,10 @@ const Scene: SceneModule<LineConfig, LineFrame>["Scene"] = ({
   const withUnit = (value: number, unit: string) => `${whole.format(value)} ${unit}`;
   const askedText = predictAt === undefined ? "" : dataset.asked(withUnit(predictAt, xAttribute.unit));
   const predicted = predictAt === undefined ? 0 : valueAt(line, predictAt);
+  const predictedText = withUnit(predicted, yAttribute.unit);
+  // Nhãn dài hơn đường gióng ngang sẽ che các điểm bên phải, nên đơn vị xuống dòng.
+  const stackPredicted =
+    predictAt !== undefined && predictedText.length * CHAR_WIDTH + 16 > x(predictAt) - left;
 
   const handle = (name: string, value: number, target: Draggable<LineConfig>) => ({
     "data-handle": name,
@@ -310,25 +330,25 @@ const Scene: SceneModule<LineConfig, LineFrame>["Scene"] = ({
         aria-label={`${points.length} ${dataset.summary}${hideLine ? "" : ", cùng một đường thẳng"}`}
       >
         <Axes
-          left={MARGIN.left}
+          left={left}
           right={right}
           top={MARGIN.top}
           bottom={bottom}
           xTicks={layout.xTicks}
           yTicks={layout.yTicks}
           xLabel={`${xAttribute.label} (${xAttribute.unit})`}
-          yLabel={`${yAttribute.label} (${yAttribute.unit})`}
+          yTitle={layout.yTitle}
           format={whole.format}
           tickGap={14} // chừa chỗ cho tay kéo ở đầu trái của đường
         />
 
         {/* SVG lồng bên trong để cắt mọi thứ ở mép vùng vẽ (LR-12). */}
         <svg
-          x={MARGIN.left}
+          x={left}
           y={MARGIN.top}
-          width={right - MARGIN.left}
+          width={right - left}
           height={bottom - MARGIN.top}
-          viewBox={`${MARGIN.left} ${MARGIN.top} ${right - MARGIN.left} ${bottom - MARGIN.top}`}
+          viewBox={`${left} ${MARGIN.top} ${right - left} ${bottom - MARGIN.top}`}
         >
           {!hideLine &&
             points.map(([px, py], i) => {
@@ -362,7 +382,7 @@ const Scene: SceneModule<LineConfig, LineFrame>["Scene"] = ({
               d={
                 hideLine
                   ? `M${x(predictAt)} ${bottom}V${MARGIN.top}`
-                  : `M${x(predictAt)} ${bottom}V${y(predicted)}H${MARGIN.left}`
+                  : `M${x(predictAt)} ${bottom}V${y(predicted)}H${left}`
               }
             />
           )}
@@ -387,16 +407,27 @@ const Scene: SceneModule<LineConfig, LineFrame>["Scene"] = ({
         {predictAt !== undefined && (
           <text
             data-predicted=""
-            x={hideLine ? x(predictAt) + 8 : MARGIN.left + 8}
+            x={hideLine ? x(predictAt) + 8 : left + 8}
             y={hideLine ? MARGIN.top + 16 : y(predicted) - 8}
             fontSize={FONT_SIZE}
             fontWeight={700}
             fill={COLORS.asked}
-            stroke="#ffffff"
+            stroke={SURFACE}
             strokeWidth={4}
             paintOrder="stroke"
           >
-            {hideLine ? "?" : withUnit(predicted, yAttribute.unit)}
+            {hideLine ? (
+              "?"
+            ) : stackPredicted ? (
+              <>
+                <tspan x={left + 8} dy={-LINE_HEIGHT}>{`${whole.format(predicted)} `}</tspan>
+                <tspan x={left + 8} dy={LINE_HEIGHT}>
+                  {yAttribute.unit}
+                </tspan>
+              </>
+            ) : (
+              predictedText
+            )}
           </text>
         )}
 

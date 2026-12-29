@@ -1,12 +1,34 @@
-/** Phần dùng chung của các cảnh có trục số: màu chữ, mốc số, trục và chú giải. */
+/** Phần dùng chung của các cảnh có trục số: màu, chỗ cho hình, mốc số, trục và chú giải. */
 import type { ReactNode } from "react";
 
-export const INK = "#1f2430";
-export const MUTED = "#5a6172";
-export const GRID = "#e4e6ec";
+// Các màu này khai báo ở styles/tokens.css, để cảnh luôn cùng tông với trang.
+export const INK = "var(--ink)";
+export const MUTED = "var(--muted)";
+export const GRID = "var(--line)";
+export const SURFACE = "var(--surface)"; // nền cảnh, dùng cho viền và ruột của các hình
+export const NEUTRAL = "var(--line-strong)"; // xám, đạt 3:1 trên nền cảnh
+
 export const FONT_SIZE = 13;
+export const LINE_HEIGHT = 18; // khung chữ cao 1,32 lần cỡ chữ, nên hai dòng không chạm nhau
+export const CHAR_WIDTH = FONT_SIZE * 0.6; // font của trang có mọi chữ rộng bằng nhau
+
+const MAX_PLOT_WIDTH = 540;
+const LEGEND_WIDTH = 252; // đủ cho chú giải dài nhất, trừ câu về tâm nhóm có thể xuống dòng
+const MIN_WIDTH_BESIDE = 730; // từ bề rộng này thì chú giải nằm cạnh hình
 
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Chia bề rộng của cảnh cho hình và chú giải. */
+export function splitWidth(width: number) {
+  const beside = width >= MIN_WIDTH_BESIDE;
+  return { beside, plotWidth: Math.min(beside ? width - LEGEND_WIDTH : width, MAX_PLOT_WIDTH) };
+}
+
+/** Tên trục trên một dòng. Khi dài hơn trục thì đơn vị xuống dòng thứ hai. */
+export function axisTitle(label: string, unit: string, length: number): string[] {
+  const title = `${label} (${unit})`;
+  return title.length * CHAR_WIDTH <= length ? [title] : [label, `(${unit})`];
+}
 
 /** Các mốc tròn trong đoạn [low, high], dày nhất có thể mà không quá `max` mốc. */
 export function ticks(low: number, high: number, max: number): number[] {
@@ -34,7 +56,7 @@ export function Axes({
   xTicks,
   yTicks,
   xLabel,
-  yLabel,
+  yTitle,
   format = String,
   tickGap = 8,
 }: {
@@ -45,7 +67,7 @@ export function Axes({
   xTicks: Tick[];
   yTicks: Tick[];
   xLabel: string;
-  yLabel: string;
+  yTitle: string[]; // từng dòng, xem axisTitle
   format?: (value: number) => string;
   tickGap?: number; // từ trục dọc tới mốc số
 }) {
@@ -76,9 +98,13 @@ export function Axes({
       <text x={(left + right) / 2} y={bottom + 40} textAnchor="middle">
         {xLabel}
       </text>
-      <text transform={`translate(14 ${(top + bottom) / 2}) rotate(-90)`} textAnchor="middle">
-        {yLabel}
-      </text>
+      <g transform={`translate(14 ${(top + bottom) / 2}) rotate(-90)`} textAnchor="middle">
+        {yTitle.map((line, i) => (
+          <text key={line} data-axis-title="y" y={i * LINE_HEIGHT}>
+            {line}
+          </text>
+        ))}
+      </g>
     </g>
   );
 }

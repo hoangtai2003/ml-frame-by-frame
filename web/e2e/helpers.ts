@@ -32,6 +32,29 @@ export const picture = (page: Page) =>
     [".metrics", ".scene"].map((s) => document.querySelector(s)!.innerHTML).join("\n"),
   );
 
+/** Các chữ trong SVG của cảnh, kể cả chú giải, nằm lố ra ngoài khung SVG chứa nó nên bị cắt. */
+export const clippedTexts = (page: Page) =>
+  page.locator(".scene").evaluate((scene) =>
+    [...scene.querySelectorAll<SVGTextElement>("svg text")]
+      .filter((text) => {
+        const box = text.getBoundingClientRect();
+        // SVG lồng nhau thì mỗi lớp đều cắt.
+        for (let svg = text.ownerSVGElement; svg; svg = svg.ownerSVGElement) {
+          const frame = svg.getBoundingClientRect();
+          if (
+            box.left < frame.left - 0.5 ||
+            box.right > frame.right + 0.5 ||
+            box.top < frame.top - 0.5 ||
+            box.bottom > frame.bottom + 0.5
+          ) {
+            return true;
+          }
+        }
+        return false;
+      })
+      .map((text) => text.textContent),
+  );
+
 export async function centerOf(locator: Locator) {
   const box = (await locator.boundingBox())!;
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };

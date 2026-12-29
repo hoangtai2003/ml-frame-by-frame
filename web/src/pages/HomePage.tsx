@@ -30,15 +30,15 @@ function Hero() {
     <svg className="hero-art" viewBox="0 0 300 110" aria-hidden="true">
       {[0, 180].map((offset) => (
         <g key={offset} transform={`translate(${offset} 0)`}>
-          <rect x={1} y={1} width={118} height={108} rx={10} fill="#ffffff" stroke="#c9cedb" />
+          <rect x={1} y={1} width={118} height={108} rx={10} fill="var(--surface)" stroke="var(--line)" />
           {dots.map(([x, y, group]) => (
             <g key={`${x}-${y}`} transform={`translate(${x} ${y})`}>
-              {offset ? shapes[group] : <circle r={5} fill="#7d8494" />}
+              {offset ? shapes[group] : <circle r={5} fill="var(--line-strong)" />}
             </g>
           ))}
         </g>
       ))}
-      <path d="M134 55H164M154 45L164 55L154 65" fill="none" stroke="#1f2430" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M134 55H164M154 45L164 55L154 65" fill="none" stroke="var(--ink)" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
