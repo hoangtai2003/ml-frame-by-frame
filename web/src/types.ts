@@ -51,11 +51,13 @@ export interface SceneModule<Config, Frame> {
   parseConfig(raw: unknown): Config; // báo lỗi nếu cấu hình sai
   buildFrames(config: Config): Frame[];
   metrics(config: Config, frame: Frame): Metric[];
+  roundOf(frame: Frame): number; // 0 là khung bắt đầu; không giảm từ khung đầu tới khung cuối
   Scene: ComponentType<{
     config: Config;
     from: Frame;
     to: Frame;
     t: number; // 0 đến 1, giữa hai khung liền nhau
+    onEditStart?: () => void; // trình phát dừng và về khung 0
     onConfigChange?: (next: Config) => void; // chỉ có ở bước có dải điều khiển
   }>;
 }

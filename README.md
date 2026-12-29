@@ -2,8 +2,8 @@
 
 Trang web tiếng Việt dạy machine learning bằng cách cho xem thuật toán chạy từng khung.
 
-**Hiện có:** thuật toán K-means bằng Python và TypeScript, dữ liệu mẫu, kiểm thử và
-notebook. Giao diện web chưa làm.
+**Hiện có:** thuật toán K-means bằng Python và TypeScript, dữ liệu mẫu, kiểm thử,
+notebook và một trang thô chiếu K-means chạy từng khung. Các bước của bài học chưa làm.
 
 ## Cấu trúc
 
@@ -12,7 +12,16 @@ notebook. Giao diện web chưa làm.
 | `shared/data/` | 60 khách tự tạo và ảnh 64 × 64 tự vẽ, kèm tâm ban đầu, đơn vị gốc |
 | `shared/expected/` | Kết quả của bản Python, dùng để kiểm bản TypeScript |
 | `python/` | Thuật toán gốc, script tạo dữ liệu, notebook, kiểm thử với scikit-learn |
-| `web/` | Bản TypeScript và kiểm thử so với bản Python |
+| `web/` | Trang web: bản TypeScript của thuật toán, bộ phát khung, cảnh và kiểm thử |
+
+## Xem trang
+
+Từ thư mục `web/`:
+
+```powershell
+npm install
+npm run dev
+```
 
 ## Chạy kiểm thử
 

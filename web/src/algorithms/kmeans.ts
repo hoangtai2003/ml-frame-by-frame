@@ -26,6 +26,18 @@ export interface KMeansFrame {
   status: "running" | "converged" | "limit";
 }
 
+/** Cấu hình cảnh của K-means trong bài học. */
+export interface KMeansConfig {
+  dataset: string; // "customers" hoặc "sample-image"
+  k: number;
+  initialCentroids: "dataset" | number[][]; // đơn vị gốc
+  standardize: boolean; // khách hàng: true, ảnh: false
+  maxIterations?: number; // mặc định 50
+  controls?: {
+    k?: { min: number; max: number };
+    dragCentroids?: boolean;
+  };
+}
 export interface KMeansOptions {
   standardize: boolean;
   maxIterations?: number;
